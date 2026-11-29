@@ -3,11 +3,12 @@ import type { EventRow, TeamProfile, TeamsTab } from "../shared/api";
 import mark from "./assets/strategy-mark.png";
 import { firstEvent } from "../shared/schedule";
 import type { Earlier, StrategyApi } from "./api";
+import { work, type Read } from "./work";
 import type { Four } from "./custom";
-import { keepShut, likely, matchLabels, orderForecasts, pointsFigure, scaleMax } from "./logic";
+import { keepShut, likely, matchLabels, pointsFigure, scaleMax } from "./logic";
 import type { Figure, OprRow } from "./logic";
-import { carryOpr, fitOpr, oprHistory, type Played, type Start } from "./opr";
-import { bonusRates, isPlayed, label, officialShare, scoutForecasts, strengths, type Game, type Strength } from "./scouted";
+import type { Start } from "./opr";
+import { officialShare, type Game, type Strength } from "./scouted";
 import { defaultSettings, keepSettings, readSettings, type Settings } from "./settings";
 import { useLoad, type Load } from "./useLoad";
 import { AllianceScreen } from "./screens/AllianceScreen";
@@ -44,8 +45,6 @@ export type Model = {
   // team with no earlier event is not in it.
   starts: Map<number, Start>;
 };
-// `earlier` is the earlier events the OPRs start from; empty when that read failed (the OPRs then use this event alone).
-type Read = { ratings: Rating[]; projections: Projection[]; games: Game[]; earlier: Earlier[] };
 
 // What every screen gets: the model (always loaded), and the scouting figures, maps and splits, each of which may
 // still be loading or have failed without stopping the rest.
@@ -163,7 +162,9 @@ function EventView({ api, eventUuid, tab, go, tick, settings, onSettings }: {
     const [ratings, projections, games, earlier] = await Promise.all([
       api.ratings(eventUuid), api.projections(eventUuid), api.games(eventUuid), api.earlier(eventUuid).catch((): Earlier[] => []),
     ]);
-    return { ratings, projections, games, earlier };
+    // An event with no matches (a scrimmage with no schedule) takes its teams from the event's team list instead.
+    const roster = games.length ? [] : await api.roster(eventUuid).catch(() => []);
+    return { ratings, projections, games, earlier, roster };
   }, tick);
   const [scouting, retryScouting] = useLoad(eventUuid, () => api.teamsTab(eventUuid), tick);
   const [maps, retryMaps] = useLoad(eventUuid, () => api.fieldMaps(eventUuid), tick);
@@ -177,7 +178,7 @@ function EventView({ api, eventUuid, tab, go, tick, settings, onSettings }: {
     return model.state === "loading" ? <p>Loading…</p> : <p>Couldn't load the match model's figures. <button type="button" onClick={retryModel}>Retry</button></p>;
   }
   const { model: m, profiles, shares, st, rates, byUuid } = worked!;
-  if (!m.games.length) return <p>No matches yet for this event.</p>;
+  if (!m.games.length && !m.teams.length) return <p>No matches yet for this event.</p>;
 
   const ourTeam = settings.ourTeam;
   const points = (n: number) => pointsFigure(profiles.get(n), shares.get(n) ?? []);
@@ -218,31 +219,4 @@ function EventView({ api, eventUuid, tab, go, tick, settings, onSettings }: {
       {tab === "alliance" && <AllianceScreen ctx={ctx} />}
     </>
   );
-}
-
-// From the read and the scouting: every team's strength, the scouting forecasts, our OPR and its history (played
-// matches in time order, starting from the OPRs carried out of earlier events), each team's official shares, and the names.
-const timeOrder = (a: Game, b: Game) => (a.time ?? "").localeCompare(b.time ?? "") || Number(a.level === "playoff") - Number(b.level === "playoff") || a.number - b.number;
-function work(read: Read, scouting: TeamsTab | null) {
-  const { ratings, projections, games } = read;
-  const profiles = new Map((scouting?.teams ?? []).map((t) => [t.teamNumber, t]));
-  const prof = (t: number) => profiles.get(t);
-  const all = [...new Set([...games.flatMap((g) => [...g.red, ...g.blue]), ...projections.map((p) => p.teamNumber), ...profiles.keys()])].sort((a, b) => a - b);
-  const nameOf = (t: number) => profiles.get(t)?.name || ratings.find((r) => r.teamNumber === t)?.teamName || projections.find((p) => p.teamNumber === t)?.teamName || "";
-  const st = strengths(all, games, prof);
-  const rates = bonusRates(games, projections);
-  const forecasts = orderForecasts(scoutForecasts(games, st, rates, nameOf));
-  const scored = (gs: Game[]): Played[] => gs.filter(isPlayed).sort(timeOrder).map((g) => ({ label: label(g), red: g.red, blue: g.blue, redScore: g.redScore!, blueScore: g.blueScore! }));
-  const played = scored(games);
-  const starts = carryOpr(read.earlier.map((e) => ({ code: e.code, games: scored(e.games) })));
-  const fit = fitOpr(played, starts, all);
-  const hive = new Map(ratings.map((r) => [r.teamNumber, r.hiveRating]));
-  const r1 = (x: number) => Math.round(x * 10) / 10;
-  const teams: OprRow[] = all.map((t) => {
-    const f = fit.get(t);
-    return { teamNumber: t, teamName: nameOf(t), opr: f ? r1(f.opr) : null, oprSe: f ? r1(f.se) : null, hiveRating: hive.get(t) ?? null };
-  });
-  const shares = new Map(all.map((t) => [t, games.map((g) => officialShare(g, t, prof)).filter((v): v is number => v != null)]));
-  const model: Model = { ratings, projections, games, forecasts, teams, history: oprHistory(played, starts, all), starts };
-  return { model, profiles, shares, st, rates, byUuid: new Map(games.map((g) => [g.matchUuid, g])) };
 }

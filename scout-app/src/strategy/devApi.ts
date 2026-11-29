@@ -195,6 +195,7 @@ export function createDevStrategyApi({ failModel = false, failMaps = false, fail
     teamsTab: (e) => base.teamsTab(e),
     pitPhoto: (id) => base.pitPhoto(id),
     pitPhotoIds: (ids) => base.pitPhotoIds(ids),
+    roster: (e) => base.eventTeams(e),
     ratings: (e) => read(e, ratings, []),
     projections: (e) => read(e, projections, []),
     games: (e) => read(e, (gs) => gs, []),

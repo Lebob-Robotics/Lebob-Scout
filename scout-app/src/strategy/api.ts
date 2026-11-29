@@ -9,6 +9,8 @@ import type { Game } from "./scouted";
 import type { MatchMaps, PointSplit, Projection, Rating, TeamCycles, TeamMap } from "./types";
 
 export type StrategyApi = Pick2<Api, "ourEvents" | "matches" | "presences" | "teamsTab" | "pitPhoto" | "pitPhotoIds"> & {
+  // The event's team list (Participation). Only used while the event has no matches, so its teams still show.
+  roster(eventUuid: string): Promise<{ teamNumber: number; name: string }[]>;
   // The model's EventRating: only its HIVE figure (TIPS per match) and team names are used.
   ratings(eventUuid: string): Promise<Rating[]>;
   // RankProjection: only the standing now (rank, RP, RS) is used.
@@ -101,6 +103,7 @@ export function createStrategyApi(client: Client, base: Api, functions?: MapFunc
     teamsTab: (e) => base.teamsTab(e),
     pitPhoto: (id) => base.pitPhoto(id),
     pitPhotoIds: (ids) => base.pitPhotoIds(ids),
+    roster: (e) => base.eventTeams(e),
     async ratings(e) { return (await all(client(EventRating).where(where(e)).asyncIter())).map(toRating); },
     async projections(e) { return (await all(client(RankProjection).where(where(e)).asyncIter())).map(toProjection); },
     async games(e) {

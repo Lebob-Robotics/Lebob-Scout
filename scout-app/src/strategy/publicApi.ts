@@ -67,6 +67,7 @@ export function createPublicStrategyApi(base: string, get: typeof fetch = fetch)
       const all = await Promise.all((await loadIndex()).events.map((x) => event(x.eventUuid).catch(() => null)));
       return all.flatMap((f) => Object.entries(f?.pitImages ?? {}).filter(([id]) => want.has(id)).flatMap(([, ids]) => ids));
     },
+    roster: async () => [], // the public export carries no team list: an event with no matches shows its scouted teams
     async ratings(e) { return (await known(e)) ? (await event(e)).ratings.map(toRating) : []; },
     async projections(e) { return (await known(e)) ? (await event(e)).projections.map(toProjection) : []; },
     async games(e) {
