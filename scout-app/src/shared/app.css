@@ -355,7 +355,7 @@ label, .label, legend { font-size: .875rem; font-weight: 500; line-height: 1.3; 
 .map-switch { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
 .profile-map .field { width: 100%; }
 .map-overlay { --c: var(--shoot); position: absolute; inset: 0 12.5%; width: 75%; height: 100%; overflow: visible; }
-.map-overlay.pickedUp { --c: var(--intake); }
+.map-overlay.pickedUp { --c: var(--red); }
 .map-overlay rect { fill: var(--c); stroke: color-mix(in srgb, var(--fg-dark) 14%, transparent); stroke-width: .3; }
 .map-overlay text {
   fill: var(--fg-dark); stroke: var(--bg); stroke-width: 1.6; stroke-linejoin: round; paint-order: stroke;
@@ -801,10 +801,10 @@ button.team-link:hover b, button.team-link:focus-visible b { color: var(--accent
 /* Strategy settings: the team number box stays short. */
 .team-entry input { width: 10rem; max-width: 100%; font-weight: 700; font-variant-numeric: tabular-nums; }
 
-/* Cycles: the average cycle time split end to end into collect (teal), travel (grey) and shoot (yellow). */
+/* Cycles: the average cycle time split end to end into collect (red), travel (grey) and shoot (yellow). */
 .time-bar { display: grid; gap: .4rem; }
 .time-track { display: flex; height: 14px; overflow: hidden; border-radius: 4px; background: var(--bar-track); }
-.time-part.collect, .time-swatch.collect { background: var(--intake); }
+.time-part.collect, .time-swatch.collect { background: var(--red); }
 .time-part.travel, .time-swatch.travel { background: var(--muted); }
 .time-part.shoot, .time-swatch.shoot { background: var(--accent); }
 .time-legend { display: flex; flex-wrap: wrap; gap: .25rem 1rem; padding: 0; list-style: none; font: 500 .8125rem var(--font-sans); color: var(--fg); }
