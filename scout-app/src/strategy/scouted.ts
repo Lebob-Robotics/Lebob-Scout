@@ -153,6 +153,10 @@ export function chances(red: { mean: number; sd: number }, blue: { mean: number;
   return { pRed, pBlue, pTie: Math.max(0, 1 - pRed - pBlue) };
 }
 
+// The low end of an 80% range. A score can't be below 0, so neither can the range (a weak alliance counted by OPR has a
+// wide enough spread to reach under it).
+const low80 = (a: { mean: number; sd: number }) => r1(Math.max(0, a.mean - 1.28 * a.sd));
+
 // Every match's scouting forecast, in the shape the screens already use. A match with a robot that has no strength
 // gets no figures and lists the robots in `missing`. Played matches keep the official result, and `preHit` says
 // whether the side with the higher expected score won.
@@ -176,8 +180,8 @@ export function scoutForecasts(games: Game[], st: Map<number, Strength>, rates: 
     return {
       ...base,
       redScore: r1(red.mean), blueScore: r1(blue.mean),
-      redLow80: r1(red.mean - 1.28 * red.sd), redHigh80: r1(red.mean + 1.28 * red.sd),
-      blueLow80: r1(blue.mean - 1.28 * blue.sd), blueHigh80: r1(blue.mean + 1.28 * blue.sd),
+      redLow80: low80(red), redHigh80: r1(red.mean + 1.28 * red.sd),
+      blueLow80: low80(blue), blueHigh80: r1(blue.mean + 1.28 * blue.sd),
       pRed: r2(c.pRed), pBlue: r2(c.pBlue), pTie: r2(c.pTie),
       redRp: qual ? r2(3 * c.pRed + c.pTie + bonus(g.red)) : null, blueRp: qual ? r2(3 * c.pBlue + c.pTie + bonus(g.blue)) : null,
       preHit: played && winner ? (winner === "red" ? g.redScore! > g.blueScore! : g.blueScore! > g.redScore!) : null,

@@ -88,6 +88,14 @@ test("strengths: a team never scouted uses our OPR, not its official share; scou
   expect(st.has(5)).toBe(false);
 });
 
+test("an 80% range never reaches below 0, however wide the spread", () => {
+  const st = new Map([[1, { mean: 12, sd: 30, source: "opr" as const }], [2, { mean: 8, sd: 30, source: "opr" as const }], [3, { mean: 60, sd: 5, source: "scouted" as const }], [4, { mean: 50, sd: 5, source: "scouted" as const }]]);
+  const [f] = scoutForecasts([game(1, [1, 2], [3, 4])], st, new Map(), () => "");
+  expect([f.redScore, f.redLow80]).toEqual([20, 0]);
+  expect(f.redHigh80).toBeCloseTo(20 + 1.28 * Math.hypot(30, 30), 1);
+  expect(f.blueLow80).toBeCloseTo(110 - 1.28 * Math.hypot(5, 5), 1);
+});
+
 test("bonusRates: RP now less 3 a win and 1 a tie, over quals played", () => {
   const games = [game(1, [1, 2], [3, 4], 80, 50), game(2, [1, 3], [2, 4], 40, 40), game(3, [1, 4], [2, 3]), game(4, [1, 2], [3, 4], 70, 10, "playoff")];
   const rates = bonusRates(games, [proj(1, 6), proj(3, 0), proj(9, 4)]);
