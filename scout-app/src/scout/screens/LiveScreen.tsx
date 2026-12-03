@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { FieldPicture } from "../../shared/components/FieldPicture";
 import { Grid } from "../components/Grid";
-import { matchSeconds, phaseAt, skipToTeleop, type Phase } from "../clock";
+import { matchSeconds, phaseAt, skipAuto, skipToTeleop, type Phase } from "../clock";
 import { FIELDS } from "../../shared/field";
 import { liveReducer, type LiveAction, type LiveState } from "../live";
 import type { Draft } from "../../shared/observation";
@@ -21,6 +21,7 @@ export function LiveScreen({ draft, onChange, onEnd }: { draft: Draft; onChange(
   const [pick, setPick] = useState<Omit<LiveState, "taps">>({ mode: null, square: null, area: [] });
   const [now, setNow] = useState(Date.now);
   const [confirming, setConfirming] = useState(false);
+  const [skippedAt, setSkippedAt] = useState(0);
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 250);
@@ -97,8 +98,13 @@ export function LiveScreen({ draft, onChange, onEnd }: { draft: Draft; onChange(
 
       <div className="bar">
         <output className="clock"><span className={`phase ${phase}`}>{PHASE_NAME[phase]}</span> {clockText(remaining)}</output>
-        {!confirming && (phase === "auto" || phase === "changeover") && (
-          <button type="button" className="skip" onClick={() => onChange({ ...draft, startedAtMs: skipToTeleop(Date.now(), field) })}>Skip to TELEOP</button>
+        {/* Two steps, so a press as AUTO ends lands on the transition and the clock stays in step with the field's. */}
+        {!confirming && phase === "auto" && (
+          <button key="skip-auto" type="button" className="skip" onClick={() => { setSkippedAt(Date.now()); onChange({ ...draft, startedAtMs: skipAuto(Date.now(), field) }); }}>Skip AUTO</button>
+        )}
+        {/* Not for the first second after Skip AUTO, so a double tap there doesn't also skip the transition. */}
+        {!confirming && phase === "changeover" && now - skippedAt > 1000 && (
+          <button key="skip-teleop" type="button" className="skip" onClick={() => onChange({ ...draft, startedAtMs: skipToTeleop(Date.now(), field) })}>Skip to TELEOP</button>
         )}
         {/* One hint, always mounted, so screen readers hear the change. */}
         <p className="hint" aria-live="polite"><span className="hint-team">{draft.teamNumber}</span> {confirming ? "End the match now?" : hint}</p>

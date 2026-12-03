@@ -1,6 +1,6 @@
 import { test, expect } from "vitest";
 import { FIELDS } from "../shared/field";
-import { matchSeconds, phaseAt, skipToTeleop } from "./clock";
+import { matchSeconds, phaseAt, skipAuto, skipToTeleop } from "./clock";
 
 const f = FIELDS["ftc-2026"];
 
@@ -16,6 +16,13 @@ test("phases", () => {
 test("clock", () => {
   expect(matchSeconds(1000, 13_340)).toBe(12.3);
   expect(skipToTeleop(100_000, f)).toBe(62_000);
+});
+
+test("skipping AUTO lands on the start of the transition, and TELEOP starts 8 seconds later", () => {
+  const started = skipAuto(100_000, f);
+  expect(started).toBe(70_000);
+  expect(phaseAt(matchSeconds(started, 100_000), f)).toEqual({ phase: "changeover", remaining: 8 });
+  expect(phaseAt(matchSeconds(started, 108_000), f)).toEqual({ phase: "teleop", remaining: 120 });
 });
 
 test("the clock never reads below 0", () => {

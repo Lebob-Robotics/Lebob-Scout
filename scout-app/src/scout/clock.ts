@@ -31,3 +31,9 @@ export function phaseAt(
 export function skipToTeleop(nowMs: number, field: Field): number {
   return nowMs - (field.auto + field.changeover) * 1000;
 }
+
+// For a scout who presses skip as AUTO ends: the clock lands on the start of the transition, not of TELEOP, so it
+// doesn't run a transition's length ahead of the match.
+export function skipAuto(nowMs: number, field: Field): number {
+  return nowMs - field.auto * 1000;
+}
