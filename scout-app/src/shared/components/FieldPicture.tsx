@@ -68,12 +68,13 @@ const PICTURES: Record<string, (c: Look, own: Side | null, bare: boolean) => Rea
 
 // An unknown key draws only the field outline. `tracked` draws the tracked alliance (left) yellow and the other grey.
 // `scoring` is the scouted robot's alliance: its own scoring places are filled dark, so the scout sees where it scores.
-// `bare` draws only the grid area (square, no alliance areas), in the strategy app's look.
-export function FieldPicture({ fieldKey, flipped, tracked = false, scoring, bare = false }: {
-  fieldKey: string; flipped: boolean; tracked?: boolean; scoring?: "red" | "blue" | null; bare?: boolean;
+// `bare` draws only the grid area (square, no alliance areas), in the strategy app's look. `mirrored` swaps left
+// and right, for a camera that shows the field as in a mirror; the words stay readable.
+export function FieldPicture({ fieldKey, flipped, mirrored = false, tracked = false, scoring, bare = false }: {
+  fieldKey: string; flipped: boolean; mirrored?: boolean; tracked?: boolean; scoring?: "red" | "blue" | null; bare?: boolean;
 }) {
   const picture = PICTURES[fieldKey];
-  const cls = ["field-picture", flipped && "flipped", bare && "bare"].filter(Boolean).join(" ");
+  const cls = ["field-picture", flipped && "flipped", mirrored && "mirrored", bare && "bare"].filter(Boolean).join(" ");
   return (
     <svg className={cls} viewBox={bare ? `${GRID.x} 0 ${GRID.size} ${GRID.size}` : "0 0 320 240"} aria-hidden="true">
       {picture ? picture(tracked ? TRACKED : ALLIANCES, tracked || !scoring ? null : scoring === "red" ? "left" : "right", bare) : <rect width="320" height="240" fill="none" stroke="#fff4" />}

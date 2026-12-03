@@ -9,9 +9,11 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 // The old site's AUTO diagram. "Drive path" draws with a finger (the first line starts at the start spot);
 // "Shooting spot" drops a spot (at most AUTO_DOTS, tap one to remove it). Undo takes back the last line or spot.
 // Points are stored unflipped, 0 to 100: x 0 is the red wall, y 0 the top row. start is the start spot in that frame, 0 to 1.
-export function AutoPathPad({ fieldKey, flipped, value, onChange, start, alliance, onFlip }: {
+export function AutoPathPad({ fieldKey, flipped, mirrored = false, value, onChange, start, alliance, onFlip, onMirror }: {
   fieldKey: string;
   flipped: boolean;
+  mirrored?: boolean;
+  onMirror?(): void;
   value: string | null;
   onChange(text: string | null): void;
   start: { x: number; y: number } | null;
@@ -35,7 +37,8 @@ export function AutoPathPad({ fieldKey, flipped, value, onChange, start, allianc
   const at = (e: PointerEvent<HTMLDivElement>): Point => {
     const r = e.currentTarget.getBoundingClientRect();
     const x = clamp100((e.clientX - r.left) / r.width), y = clamp100((e.clientY - r.top) / r.height);
-    return flipped ? [100 - x, 100 - y] : [x, y];
+    const mx = mirrored ? 100 - x : x; // undo the mirror, then the half-turn
+    return flipped ? [100 - mx, 100 - y] : [mx, y];
   };
 
   const spot = (q: Point) => {
@@ -93,10 +96,11 @@ export function AutoPathPad({ fieldKey, flipped, value, onChange, start, allianc
         <button type="button" onClick={undo}>Undo</button>
         <button type="button" onClick={clear}>Clear</button>
         <button type="button" onClick={onFlip}>Rotate view</button>
+        {onMirror && <button type="button" aria-pressed={mirrored} onClick={onMirror}>Mirror view</button>}
       </div>
       <div className="field-space">
         <div className="field">
-          <FieldPicture fieldKey={fieldKey} flipped={flipped} scoring={alliance} />
+          <FieldPicture fieldKey={fieldKey} flipped={flipped} mirrored={mirrored} scoring={alliance} />
           <div
             className="pad-surface"
             aria-label="Field diagram: draw the AUTO path"
@@ -112,7 +116,7 @@ export function AutoPathPad({ fieldKey, flipped, value, onChange, start, allianc
             onPointerUp={(e) => e.isPrimary && end(true)}
             onPointerCancel={(e) => e.isPrimary && end(false)}
           >
-            <svg className={flipped ? "pad-lines flipped" : "pad-lines"} viewBox="0 0 100 100" aria-hidden="true">
+            <svg className={["pad-lines", flipped && "flipped", mirrored && "mirrored"].filter(Boolean).join(" ")} viewBox="0 0 100 100" aria-hidden="true">
               {[...lines, ...(drawing ? [drawing] : [])].map((s, i) => <polyline key={i} points={line(s)} />)}
               {dots.map(([x, y], i) => (
                 <g key={i} className="adot"><circle cx={x} cy={y} r={2.9} /><circle cx={x} cy={y} r={0.85} /></g>

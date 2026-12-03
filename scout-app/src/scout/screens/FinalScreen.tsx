@@ -18,7 +18,7 @@ const RATINGS: ["driverSkill" | "robotSpeed", string][] = [
 // and at the end, fouls folded away, the two scales, then notes with prompts. taps (the match just played) shows the
 // summary and opens the AUTO diagram, as the old site did after a new match; a correction passes none and finds it
 // folded, its header saying what is marked. discard sits left of Save. children show just above the Save button.
-export function FinalScreen({ value, onChange, onSave, saveLabel, saveDisabled = false, fieldKey, flipped, onFlip, alliance, startWallPos, taps, discard, children }: {
+export function FinalScreen({ value, onChange, onSave, saveLabel, saveDisabled = false, fieldKey, flipped, onFlip, mirrored = false, onMirror, alliance, startWallPos, taps, discard, children }: {
   value: FinalPage;
   onChange(f: FinalPage): void;
   onSave(): void;
@@ -27,6 +27,8 @@ export function FinalScreen({ value, onChange, onSave, saveLabel, saveDisabled =
   fieldKey: string;
   flipped: boolean;
   onFlip(): void;
+  mirrored?: boolean;
+  onMirror?(): void;
   alliance: "red" | "blue";
   startWallPos: number | null;
   taps?: Tap[];
@@ -65,6 +67,8 @@ export function FinalScreen({ value, onChange, onSave, saveLabel, saveDisabled =
             <AutoPathPad
               fieldKey={fieldKey}
               flipped={flipped}
+              mirrored={mirrored}
+              onMirror={onMirror}
               value={value.autoPathPoints}
               onChange={(t) => set({ autoPathPoints: t })}
               start={startWallPos === null ? null : wallPoint(startWallPos, alliance)}

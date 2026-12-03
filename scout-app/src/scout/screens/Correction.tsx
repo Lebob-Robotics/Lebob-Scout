@@ -12,6 +12,7 @@ export function Correction({ api, report, onBack, onSaved }: { api: Api; report:
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const [flipped, setFlipped] = useState(rememberedFlip);
+  const [mirrored, setMirrored] = useState(false);
 
   const save = () => {
     if (!target) return;
@@ -42,6 +43,8 @@ export function Correction({ api, report, onBack, onSaved }: { api: Api; report:
         fieldKey={report.fieldKey}
         flipped={flipped}
         onFlip={() => setFlipped(!flipped)}
+        mirrored={mirrored}
+        onMirror={() => setMirrored(!mirrored)}
         alliance={target?.alliance ?? report.alliance}
         startWallPos={report.startWallPos}
       >

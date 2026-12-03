@@ -35,6 +35,12 @@ export function flipSquare(square: string, field: Field): string {
   return squareName(field.cols - 1 - col, field.rows - 1 - row);
 }
 
+// The square at the same height on the other side of the field: what a mirrored camera shows in its place.
+export function mirrorSquare(square: string, field: Field): string {
+  const col = square.charCodeAt(0) - 65;
+  return squareName(field.cols - 1 - col, Number(square.slice(1)) - 1);
+}
+
 export function isSquare(square: string, field: Field): boolean {
   if (!/^[A-Z][1-9]\d*$/.test(square)) return false;
   const col = square.charCodeAt(0) - 65;

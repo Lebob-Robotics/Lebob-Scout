@@ -16,7 +16,7 @@ const localToday = () => new Date(Date.now() - new Date().getTimezoneOffset() * 
 export function SetupScreen({ api, initial, onStart }: {
   api: Api;
   initial?: Target;
-  onStart(target: Target, startSquare: string, flipped: boolean, startWallPos: number): void;
+  onStart(target: Target, startSquare: string, flipped: boolean, startWallPos: number, mirrored: boolean): void;
 }) {
   const [events, setEvents] = useState<EventRow[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -29,6 +29,8 @@ export function SetupScreen({ api, initial, onStart }: {
   // Kept when the robot or match changes: a robot on the other alliance gets the same spot on its own wall.
   const [wallPos, setWallPos] = useState<number | null>(null);
   const [flipped, setFlipped] = useState(rememberedFlip);
+  // Not remembered: a mirrored camera is one video's quirk, not where the scout sits.
+  const [mirrored, setMirrored] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [offlineEvent] = useState(rememberedEvent);
 
@@ -88,7 +90,7 @@ export function SetupScreen({ api, initial, onStart }: {
   const start = () => {
     if (!target || !square || wallPos === null || !event) return;
     remember(event);
-    onStart(withEvent(target, event), square, flipped, wallPos);
+    onStart(withEvent(target, event), square, flipped, wallPos, mirrored);
   };
   const flip = () => {
     setFlipped(!flipped);
@@ -128,7 +130,7 @@ export function SetupScreen({ api, initial, onStart }: {
         <MatchRobotPicker key={event.eventUuid} api={api} eventUuid={event.eventUuid} value={target} onChange={setTarget} startTyped={offline} onShown={() => setShown(true)} />
 
         <span className="label">Start position</span>
-        <StartPad fieldKey={field.key} flipped={flipped} alliance={target?.alliance ?? null} value={wallPos} onChange={setWallPos} onFlip={flip} />
+        <StartPad fieldKey={field.key} flipped={flipped} mirrored={mirrored} onMirror={() => setMirrored(!mirrored)} alliance={target?.alliance ?? null} value={wallPos} onChange={setWallPos} onFlip={flip} />
 
         <button type="button" className="start" disabled={!target || !square} onClick={start}>Start match timer</button>
       </div>

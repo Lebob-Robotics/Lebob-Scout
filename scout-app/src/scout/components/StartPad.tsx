@@ -11,9 +11,11 @@ const ALLIANCE_NAME = { red: "RED", blue: "BLUE" } as const;
 
 // The start position as the old site drew it: the other alliance's half shaded, the robot's own wall as a thin line,
 // and a dot that slides along it and rests only where a robot may start. Under it, the caption, Rotate view and Fullscreen.
-export function StartPad({ fieldKey, flipped, alliance, value, onChange, onFlip }: {
+export function StartPad({ fieldKey, flipped, mirrored = false, alliance, value, onChange, onFlip, onMirror }: {
   fieldKey: string;
   flipped: boolean;
+  mirrored?: boolean;
+  onMirror?(): void;
   alliance: Alliance | null;
   value: number | null;
   onChange(v: number): void;
@@ -49,6 +51,7 @@ export function StartPad({ fieldKey, flipped, alliance, value, onChange, onFlip 
     if (!alliance) return;
     const r = e.currentTarget.getBoundingClientRect();
     let x = ((e.clientX - r.left) / r.width - GRID_LEFT) / GRID_WIDTH, y = (e.clientY - r.top) / r.height;
+    if (mirrored) x = 1 - x;
     if (flipped) { x = 1 - x; y = 1 - y; }
     if (alliance === "blue") { x = 1 - x; y = 1 - y; }
     if (x > 0.5) {
@@ -60,7 +63,8 @@ export function StartPad({ fieldKey, flipped, alliance, value, onChange, onFlip 
   };
   const onScreen = (v: number) => {
     const p = wallPoint(v, alliance ?? "red");
-    return flipped ? { x: 1 - p.x, y: 1 - p.y } : p;
+    const q = flipped ? { x: 1 - p.x, y: 1 - p.y } : p;
+    return mirrored ? { x: 1 - q.x, y: q.y } : q;
   };
   const line = () => {
     const pts: string[] = [];
@@ -88,11 +92,11 @@ export function StartPad({ fieldKey, flipped, alliance, value, onChange, onFlip 
     <div ref={wrap} className={full ? "start-wrap fs" : "start-wrap"}>
       <div className="field-space">
         <div className="field">
-          <FieldPicture fieldKey={fieldKey} flipped={flipped} />
+          <FieldPicture fieldKey={fieldKey} flipped={flipped} mirrored={mirrored} />
           {alliance && (
             <>
-              {/* The other alliance's half, shaded. Red's wall is on the left unless the view is rotated. */}
-              <div className={(alliance === "red") !== flipped ? "start-dim right" : "start-dim"} aria-hidden="true" />
+              {/* The other alliance's half, shaded. Red's wall is on the left unless the view is rotated or mirrored (not both). */}
+              <div className={((alliance === "red") !== flipped) !== mirrored ? "start-dim right" : "start-dim"} aria-hidden="true" />
               <div
                 className={`start-surface ${alliance}`}
                 role="slider"
@@ -133,6 +137,7 @@ export function StartPad({ fieldKey, flipped, alliance, value, onChange, onFlip 
       <div className="start-bar">
         <p className={!alliance || wrongHalf || value !== null ? "caption keep" : "caption"} aria-live="polite">{caption}</p>
         <button type="button" onClick={onFlip}>Rotate view</button>
+        {onMirror && <button type="button" aria-pressed={mirrored} onClick={onMirror}>Mirror view</button>}
         {!full && <button type="button" onClick={openFull}><span aria-hidden="true">⛶</span> Fullscreen</button>}
       </div>
       {full && <button type="button" className="primary fsx" onClick={closeFull}>✕ Exit fullscreen</button>}

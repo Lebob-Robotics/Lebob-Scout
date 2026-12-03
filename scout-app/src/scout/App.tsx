@@ -41,10 +41,10 @@ const rememberUser = (u: User) => {
   try { localStorage.setItem(USER_KEY, JSON.stringify(u)); } catch { /* kept for this page load only */ }
 };
 
-const newDraft = (target: Target, startSquare: string, flipped: boolean, startWallPos: number): Draft => ({
+const newDraft = (target: Target, startSquare: string, flipped: boolean, startWallPos: number, mirrored = false): Draft => ({
   ...target,
   observationId: crypto.randomUUID(), fieldKey: CURRENT_FIELD_KEY, startSquare, startWallPos,
-  startedAtMs: Date.now(), taps: [], flipped, stage: "live",
+  startedAtMs: Date.now(), taps: [], flipped, mirrored, stage: "live",
   final: {
     autoLeave: false, autoPark: false, teleopPark: false, brokeDown: false,
     minorFouls: 0, majorFouls: 0, driverSkill: null, robotSpeed: null,
@@ -258,6 +258,8 @@ export default function App({ api, signedOut = false, onSignIn }: { api: Api; si
         fieldKey={draft.fieldKey}
         flipped={draft.flipped}
         onFlip={() => keep({ ...draft, flipped: !draft.flipped })}
+        mirrored={draft.mirrored}
+        onMirror={() => keep({ ...draft, mirrored: !draft.mirrored })}
         alliance={draft.alliance}
         startWallPos={draft.startWallPos ?? null}
         taps={draft.taps}
@@ -300,7 +302,7 @@ export default function App({ api, signedOut = false, onSignIn }: { api: Api; si
     body = <BreakageScreen key={`breakage-${formTeam.n}`} api={api} eventUuid={event.eventUuid} eventCode={event.eventCode} waiting={waitingBreakages} refresh={fresh}
       initialTeam={formTeam.team} whoAmI={whoAmI} onSave={(breakage) => queueReport({ kind: "breakage", breakage })} />;
   } else {
-    body = <SetupScreen api={api} initial={scoutTarget ?? undefined} onStart={(t, square, flipped, wallPos) => { keep(newDraft(t, square, flipped, wallPos)); setScreen("live"); }} />;
+    body = <SetupScreen api={api} initial={scoutTarget ?? undefined} onStart={(t, square, flipped, wallPos, mirrored) => { keep(newDraft(t, square, flipped, wallPos, mirrored)); setScreen("live"); }} />;
   }
 
   return (

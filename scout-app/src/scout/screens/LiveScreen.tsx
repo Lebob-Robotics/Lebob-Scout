@@ -81,8 +81,8 @@ export function LiveScreen({ draft, onChange, onEnd }: { draft: Draft; onChange(
 
       <div className="field-space">
         <div className="field">
-          <FieldPicture fieldKey={draft.fieldKey} flipped={draft.flipped} scoring={draft.alliance} />
-          <Grid field={field} flipped={draft.flipped} selected={mode === "intake" ? area : square} disabled={!mode}
+          <FieldPicture fieldKey={draft.fieldKey} flipped={draft.flipped} mirrored={draft.mirrored} scoring={draft.alliance} />
+          <Grid field={field} flipped={draft.flipped} mirrored={draft.mirrored} selected={mode === "intake" ? area : square} disabled={!mode}
             onPick={(s) => act({ type: "square", square: s, seconds: matchSeconds(draft.startedAtMs, Date.now()) })} />
         </div>
       </div>
@@ -117,6 +117,7 @@ export function LiveScreen({ draft, onChange, onEnd }: { draft: Draft; onChange(
         ) : (
           <>
             <button key="flip" type="button" className="flip" onClick={() => onChange({ ...draft, flipped: !draft.flipped })}>Rotate view</button>
+            <button key="mirror" type="button" className="mirror" aria-pressed={!!draft.mirrored} onClick={() => onChange({ ...draft, mirrored: !draft.mirrored })}>Mirror view</button>
             <button key="end" type="button" className="end" onClick={() => (phase === "over" ? onEnd() : setConfirming(true))}>End match</button>
           </>
         )}

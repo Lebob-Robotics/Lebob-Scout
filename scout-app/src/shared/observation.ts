@@ -14,6 +14,9 @@ export type FinalPage = {
 export type Draft = Target & {
   observationId: string; fieldKey: string; startSquare: string; startWallPos: number | null; startedAtMs: number;
   taps: Tap[]; flipped: boolean; stage: "live" | "final"; final: FinalPage;
+  // The view is mirrored left to right, for a camera that shows the field as in a mirror. Only how the field is
+  // drawn: what is stored is always the real square.
+  mirrored?: boolean;
 };
 export type Observation = Target & FinalPage & TapLists & {
   observationId: string; label: string; scoutUserId: string; scoutName: string;
