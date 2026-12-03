@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 import {
-  DEFAULT_SPREAD, allianceScore, bonusRates, chances, officialShare, phi, pooledSpread, scoutForecasts, spread, strengths, type Game, type Scouting,
+  CARRY_WEIGHT, DEFAULT_SPREAD, allianceScore, bonusRates, chances, leanOf, officialShare, phi, pooledSpread, scoutForecasts, spread, strengths, type Game, type Scouting,
 } from "./scouted";
+import { CARRY_GROWTH } from "./opr";
 import type { Projection } from "./types";
 
 const game = (number: number, red: [number, number], blue: [number, number], redScore: number | null = null, blueScore: number | null = null, level: "qual" | "playoff" = "qual"): Game =>
@@ -50,6 +51,43 @@ test("strengths: scouted first, then the official share (marked), no strength fo
   expect(st.has(6)).toBe(false);
 });
 
+test("strengths: a carried figure counts as 1.5 matches and fades as this event is scouted", () => {
+  expect(CARRY_WEIGHT).toBe(1.5);
+  // 60 as scouted at the earlier event; grown by CARRY_GROWTH (1.15) to 69 before it is blended.
+  expect(CARRY_GROWTH).toBe(1.15);
+  const carried = new Map([1, 2, 3].map((t) => [t, { points: 60, name: "WA Qualifier" }]));
+  const was = 60 * CARRY_GROWTH;
+  // 1: not scouted here. 2: one match of 30. 3: three matches averaging 30. 4: scouted here, nothing carried.
+  const sc = (t: number): Scouting => (t === 2 ? { matches: 1, points: 30, matchPoints: [mp(1, 30)] }
+    : t === 3 || t === 4 ? { matches: 3, points: 30, matchPoints: [mp(1, 20), mp(2, 30), mp(3, 40)] } : undefined);
+  const st = strengths([1, 2, 3, 4], [], sc, carried);
+  const pooled = 10; // teams 3 and 4: 20, 30, 40 each
+  expect(st.get(1)).toEqual({ mean: was, sd: Math.hypot(pooled, pooled), source: "carried", from: "WA Qualifier" });
+  expect(st.get(2)!.mean).toBeCloseTo((was * 1.5 + 30) / 2.5, 9); // 53.4
+  expect(st.get(2)).toMatchObject({ source: "scouted", from: "WA Qualifier" });
+  expect(st.get(2)!.sd).toBeCloseTo(Math.hypot(pooled, 0.6 * pooled), 9);
+  expect(st.get(3)!.mean).toBeCloseTo((was * 1.5 + 90) / 4.5, 9); // 43
+  expect(st.get(3)!.sd).toBeCloseTo(Math.hypot(10, pooled / 3), 9);
+  // The range narrows with every match scouted here, and is always wider than with nothing carried.
+  expect(st.get(1)!.sd).toBeGreaterThan(st.get(2)!.sd);
+  expect(st.get(2)!.sd).toBeGreaterThan(st.get(3)!.sd);
+  expect(st.get(3)!.sd).toBeGreaterThan(st.get(4)!.sd);
+  expect(st.get(4)).toEqual({ mean: 30, sd: 10, source: "scouted" });
+});
+
+test("strengths: a team never scouted uses our OPR, not its official share; scouting of any kind comes first", () => {
+  const sc = (t: number): Scouting => (t === 1 ? { matches: 2, points: 40, matchPoints: [mp(1, 30), mp(2, 50)] } : undefined);
+  const games = [game(1, [1, 3], [2, 4], 70, 60)];
+  const opr = new Map([1, 2, 3].map((t) => [t, { opr: 20 + t, se: 6 }]));
+  const st = strengths([1, 2, 3, 4, 5], games, sc, new Map([[2, { points: 55, name: "LBTOP10", replay: true }]]), opr);
+  const pooled = spread([30, 50])!;
+  expect(st.get(1)).toEqual({ mean: 40, sd: pooled, source: "scouted" }); // scouted here: the OPR is not used
+  expect(st.get(2)).toMatchObject({ mean: 55, source: "carried" }); // carried in: the OPR is not used; a replay is not grown
+  expect(st.get(3)).toEqual({ mean: 23, sd: Math.hypot(pooled, 6), source: "opr" }); // played, but its share (40) is not used
+  expect(st.get(4)).toMatchObject({ mean: 60 / 2, source: "official" }); // no OPR either: the official share
+  expect(st.has(5)).toBe(false);
+});
+
 test("bonusRates: RP now less 3 a win and 1 a tie, over quals played", () => {
   const games = [game(1, [1, 2], [3, 4], 80, 50), game(2, [1, 3], [2, 4], 40, 40), game(3, [1, 4], [2, 3]), game(4, [1, 2], [3, 4], 70, 10, "playoff")];
   const rates = bonusRates(games, [proj(1, 6), proj(3, 0), proj(9, 4)]);
@@ -65,7 +103,11 @@ test("chances and expected scores follow the rule, with ties when the sides are 
   expect(c.pRed + c.pBlue + c.pTie).toBeCloseTo(1, 9);
   expect(chances({ mean: 50, sd: 0 }, { mean: 50, sd: 0 })).toEqual({ pRed: 0, pBlue: 0, pTie: 1 });
   const st = new Map([[1, { mean: 30, sd: 3, source: "scouted" as const }], [2, { mean: 20, sd: 4, source: "official" as const }]]);
-  expect(allianceScore([1, 2], st)).toEqual({ mean: 50, sd: 5, official: true });
+  expect(allianceScore([1, 2], st)).toEqual({ mean: 50, sd: 5, official: true, lean: ["2 by official share"] });
+  expect(allianceScore([1, 1], st)).toMatchObject({ official: false, lean: [] });
+  expect(leanOf(7, { mean: 1, sd: 1, source: "carried", from: "WA Qualifier" })).toBe("7 from WA Qualifier");
+  expect(leanOf(7, { mean: 1, sd: 1, source: "opr" })).toBe("7 by OPR");
+  expect(leanOf(7, { mean: 1, sd: 1, source: "scouted", from: "WA Qualifier" })).toBeNull();
   expect(allianceScore([1, 3], st)).toBeNull();
 });
 

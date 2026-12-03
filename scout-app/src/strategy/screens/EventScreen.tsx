@@ -5,17 +5,19 @@ import { BreakButton, BreakIcon, Card, RangeBar, SortTable, TeamName, Waiting, t
 // Home: our status, then every team's OPR and likely range, points per match, real rank, and breakages.
 export function EventScreen({ ctx }: { ctx: Ctx }) {
   const { model, scale } = ctx;
-  const rows = ratingRows(model.teams, model.projections, ctx.profile, ctx.points);
+  // The table opens sorted by points per match. Rows are given in OPR order (highest first, none last), so teams with
+  // no points figure yet follow in OPR order rather than by team number.
+  const rows = ratingRows(model.teams, model.projections, ctx.profile, ctx.points).sort((a, b) => (b.opr ?? -Infinity) - (a.opr ?? -Infinity));
   const cols: Col<RatingRow>[] = [
     { key: "team", label: "Team", value: (r) => r.teamNumber, natural: "asc", show: (r) => <TeamName team={r.teamNumber} name={r.teamName} onOpen={ctx.openTeam} /> },
     {
-      key: "opr", label: "OPR", value: (r) => r.opr, title: "Points a team adds to its alliance per match, fitted on official scores, with its likely (80%) range. It starts from the team's previous event this season and moves to this event's scores as matches are played",
+      key: "opr", label: "OPR", value: (r) => r.opr, title: "Points a team adds to its alliance per match, fitted on official scores, with its likely (80%) range. It starts from the team's previous event this season, raised 15% because teams improve between events, and moves to this event's scores as matches are played",
       show: (r) => (r.opr == null ? "–" : <RangeBar value={r.opr} low={r.low ?? r.opr} high={r.high ?? r.opr} max={scale.rating}
         title={r.low != null && r.high != null && r.low !== r.high ? `${rangeText(r.low, r.high)} likely` : ""} />),
     },
     {
-      key: "points", label: "Points / match", value: (r) => r.points?.value, title: "Scouted points per match, lowest to highest match. Grey: official points share, not scouted",
-      show: (r) => (r.points ? <RangeBar value={r.points.value} low={r.points.low} high={r.points.high} max={scale.points} title={pointsTitle(r.points)} grey={r.points.official} /> : ""),
+      key: "points", label: "Points / match", value: (r) => r.points?.value, title: "Scouted points per match, lowest to highest match. Grey: not scouted at this event yet. Either the scouted figure from an earlier event (named beside it), or the official points share for a team never scouted",
+      show: (r) => (r.points ? <RangeBar value={r.points.value} low={r.points.low} high={r.points.high} max={scale.points} title={pointsTitle(r.points)} grey={r.points.official || !!r.points.from} note={r.points.from && `from ${r.points.from}`} /> : ""),
     },
     { key: "rank", label: "Real rank", num: true, natural: "asc", value: (r) => r.rankNow, show: (r) => whole(r.rankNow), title: "Rank now" },
     {
@@ -30,7 +32,7 @@ export function EventScreen({ ctx }: { ctx: Ctx }) {
       <Card title="Teams">
         {ctx.scouting.state !== "ok" && <Waiting load={ctx.scouting} what="the scouting figures" retry={ctx.retryScouting} />}
         {rows.length ? (
-          <SortTable label="Teams" rows={rows} cols={cols} initial={{ key: rows.some((r) => r.opr != null) ? "opr" : "points", dir: "desc" }} rowKey={(r) => r.teamNumber} onRow={(r) => ctx.openTeam(r.teamNumber)} />
+          <SortTable label="Teams" rows={rows} cols={cols} initial={{ key: "points", dir: "desc" }} rowKey={(r) => r.teamNumber} onRow={(r) => ctx.openTeam(r.teamNumber)} />
         ) : <p>No teams yet for this event.</p>}
         {rows.length > 0 && <p className="caption">{model.starts.size
           ? "OPR starts from each team's previous event this season and moves to this event's scores as matches are played. The bar is its likely range: wide early, narrower with every match."

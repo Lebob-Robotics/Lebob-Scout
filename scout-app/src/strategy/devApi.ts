@@ -55,6 +55,11 @@ async function games(): Promise<Game[]> {
   return [...now, ...later];
 }
 
+// The next dev event (a championship next month): its schedule is out and nothing is played, so every figure is
+// carried in. Scouting comes from the dev qualifier's Teams tab, and the OPRs start from its official scores.
+const NEXT = "dev-event-next";
+const nextGames = (): Game[] => LATER.map(([, red, blue], i) => ({ matchUuid: `dev-next-q${i + 1}`, level: "qual", number: i + 1, time: null, red, blue, redScore: null, blueScore: null }));
+
 // A made-up earlier event the OPRs start from: six of the eight teams (14469 and 21230 are new this event), each a
 // little weaker than now, in nine scored matches.
 const EARLIER_TEAMS = TEAMS.filter((t) => t !== 14469 && t !== 21230);
@@ -180,7 +185,8 @@ const DEV_CYCLES: TeamCycles[] = [
 ];
 
 // failModel makes the read figures fail; failMaps makes the maps, splits and cycles fail as the real app does until
-// they are switched on; failTeams makes the Teams tab fail. Any other event has no figures.
+// they are switched on; failTeams makes the Teams tab fail. The next dev event has a schedule and nothing else; any
+// other event has no figures.
 export function createDevStrategyApi({ failModel = false, failMaps = false, failTeams = false } = {}): StrategyApi {
   const base = createDevApi({ failTeams });
   const ours = (e: string) => e === EVENT;
@@ -198,12 +204,12 @@ export function createDevStrategyApi({ failModel = false, failMaps = false, fail
     roster: (e) => base.eventTeams(e),
     ratings: (e) => read(e, ratings, []),
     projections: (e) => read(e, projections, []),
-    games: (e) => read(e, (gs) => gs, []),
-    earlier: (e) => read(e, earlier, []),
+    games: (e) => (e === NEXT && !failModel ? wait(nextGames()) : read(e, (gs) => gs, [])),
+    earlier: async (e) => (e === NEXT && !failModel ? wait([{ code: "DEVNOW", games: (await games()).filter(isPlayed) }]) : read(e, earlier, [])),
     fieldMaps: (e) => (failMaps ? fail(MAPS_NOT_READY) : wait(ours(e) ? FIELD_MAPS : [])),
     async matchMaps(e, m) {
       if (failMaps) return fail(MAPS_NOT_READY);
-      const g = (ours(e) ? await games() : []).find((x) => x.matchUuid === m);
+      const g = (ours(e) ? await games() : e === NEXT ? nextGames() : []).find((x) => x.matchUuid === m);
       if (!g) return fail(`No match ${m}`);
       return wait(buildMatchMaps(m, label(g), g.red, g.blue, FIELD_MAPS));
     },

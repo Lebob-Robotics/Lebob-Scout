@@ -95,7 +95,8 @@ export function TeamName({ team, name, onOpen }: { team: number; name?: string; 
 
 // A figure with its range bar: the value, then a track from 0 to the column's max with a band from low to high and
 // a marker at the value. Grey for a fallback figure.
-export function RangeBar({ value, low, high, max, title, grey = false }: { value: number; low: number; high: number; max: number; title: string; grey?: boolean }) {
+// `note` is a small label after the bar ("from WA Qualifier").
+export function RangeBar({ value, low, high, max, title, grey = false, note }: { value: number; low: number; high: number; max: number; title: string; grey?: boolean; note?: string }) {
   const b = bar(value, low, high, max);
   return (
     <span className={grey ? "rcell grey" : "rcell"} title={title}>
@@ -104,6 +105,7 @@ export function RangeBar({ value, low, high, max, title, grey = false }: { value
         <span className="rbar-band" style={{ left: `${b.left}%`, width: `${b.width}%` }} />
         <span className="rbar-mark" style={{ left: `${b.at}%` }} />
       </span>
+      {note && <small className="rnote">{note}</small>}
     </span>
   );
 }
@@ -405,11 +407,11 @@ export function RatingChart({ points }: { points: HistoryPoint[] }) {
 
 // A scouting-first figure: plain when our scouts saw it; in italics, tagged "official", when it is the official
 // share (the alliance's score less its scouted partner, or half).
-export function PtsFig({ pts, tag = true, round = false }: { pts: Pts | null; tag?: boolean; round?: boolean }) {
+export function PtsFig({ pts, tag = true, round = false, why }: { pts: Pts | null; tag?: boolean; round?: boolean; why?: string }) {
   if (!pts) return <>–</>;
   const text = round ? String(Math.round(pts.value)) : one(pts.value);
   if (!pts.official) return <span className="fig" title="Scouted">{text}</span>;
-  return <span className="fig model" title="Official share: the alliance's score less its scouted partner, or half. Not scouted">{text}{tag && <small> official</small>}</span>;
+  return <span className="fig model" title={why ?? "Official share: the alliance's score less its scouted partner, or half. Not scouted"}>{text}{tag && <small> official</small>}</span>;
 }
 
 export const Tiles = ({ tiles }: { tiles: [string, ReactNode][] }) => (

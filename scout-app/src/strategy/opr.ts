@@ -22,6 +22,15 @@ export type Opr = { opr: number; se: number };
 export type Start = { opr: number; event: string };
 
 export const START_WEIGHT = 1.5;
+// Teams are better at their next event than at their last, so a figure carried in from an earlier event is multiplied
+// by this before it is used (in work.ts for the starting OPRs, in scouted.ts for carried scouting). From replaying
+// every 2026 event in Foundry (3 Dec 2026, scripts/growth-check.test.ts; 416 events, 2,075 team pairs): the typical
+// team's OPR is 1.2 times its last event's, and a top-fifth team's 1.1 times, much the same from 1 to 35 days apart.
+// With the starting OPRs multiplied by 1.15 to 1.25, the forecast error at a team's first match fell from 26.4 to
+// about 23.4 points and over whole events from 21.6 to 21.1. 1.15 is taken: within noise of the best, and nearer the
+// top teams, whose matches matter most to us. No championship had been played yet this season; over 2019 to 2025
+// teams reached a median 1.5 times their first-event OPR at nationals, a median 63 days later ("How teams improve").
+export const CARRY_GROWTH = 1.15;
 export const NEW_WEIGHT = 1;
 // Match noise (the spread of an alliance score around its robots' OPRs) starts at this share of a typical alliance
 // score, counted as NOISE_ROWS alliance scores, and moves to what this event's own scores show.

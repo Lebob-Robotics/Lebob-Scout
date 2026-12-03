@@ -81,7 +81,7 @@ function CustomTeams({ ctx, teams, onTeams }: { ctx: Ctx; teams: Four; onTeams(t
         <button type="button" className="custom-swap" onClick={() => onTeams(swapSides(teams))}><span aria-hidden="true">⇄</span> Swap sides</button>
         <div className="custom-side">{slot(2)}{slot(3)}</div>
       </div>
-      <p className="caption">A made-up match, forecast as a qualification from each robot's scouted points per match (or its official share where nobody scouted it). Picking a team already in the match swaps the two.</p>
+      <p className="caption">A made-up match, forecast as a qualification from each robot's scouted points per match (its figure from an earlier event until it is scouted here, or its OPR where nobody ever scouted it). Picking a team already in the match swaps the two.</p>
     </>
   );
 }
@@ -93,10 +93,12 @@ function Plan({ ctx, f, label, picker, maps, retryMaps, builder }: {
   const smooth = ctx.settings.heatStyle === "smooth";
   const won = favouriteWon(f);
   const range = (lo: number | null, hi: number | null) => (lo == null || hi == null ? "" : `${Math.round(lo)}–${Math.round(hi)}`);
-  // Expected scores from scouting (italics where a robot is counted by its official share, not scouted).
-  const score = (v: number | null, official?: boolean) => (v == null ? "–" : <span className={official ? "fig model" : "fig"} title={official ? "Counts a robot by its official share: not scouted" : "From scouting"}>{one(v)}</span>);
+  // Expected scores from scouting (italics where a robot has no scouting at this event; the hover text says what it is
+  // counted by instead).
+  const score = (v: number | null, official?: boolean, lean?: string) => (v == null ? "–" : <span className={official ? "fig model" : "fig"} title={official ? `Not scouted at this event: ${lean || "counted by other figures"}` : "From scouting"}>{one(v)}</span>);
+  const leans = [f.redLean, f.blueLean].filter(Boolean).join(", ");
   const rows: [string, ReactNode, ReactNode][] = [
-    ["Expected score", score(f.redScore, f.officialRed), score(f.blueScore, f.officialBlue)],
+    ["Expected score", score(f.redScore, f.officialRed, f.redLean), score(f.blueScore, f.officialBlue, f.blueLean)],
     ["80% range", range(f.redLow80, f.redHigh80) || "–", range(f.blueLow80, f.blueHigh80) || "–"],
     ["Win", pct(f.pRed), pct(f.pBlue)],
     ...(f.level === "qual" ? [["Expected RP", one(f.redRp), one(f.blueRp)] as [string, ReactNode, ReactNode]] : []),
@@ -111,8 +113,9 @@ function Plan({ ctx, f, label, picker, maps, retryMaps, builder }: {
       <Card title="Forecast" keepControl control={picker}>
         {builder}
         {missing.length > 0 && (
-          <p className="save-note">Not enough data: {missing.join(" and ")} {missing.length === 1 ? "has" : "have"} no scouting and no official score yet.</p>
+          <p className="save-note">Not enough data: {missing.join(" and ")} {missing.length === 1 ? "has" : "have"} no scouting, no OPR and no official score yet.</p>
         )}
+        {!f.played && leans && <p className="caption keep">Not scouted at this event yet: {leans}.</p>}
         <div className="table-wrap">
           <table className="stable versus">
             <thead><tr><th /><th className="num"><span className="ally red">Red</span></th><th className="num"><span className="ally blue">Blue</span></th></tr></thead>
@@ -190,8 +193,8 @@ function AllianceCol({ ctx, f, label, side, maps, scope }: { ctx: Ctx; f: Foreca
             <p className="robot-name"><TeamName team={team} name={names[i]} onOpen={ctx.openTeam} />{team === ctx.ourTeam && <span className="tag">us</span>}</p>
             <dl className="robot-facts">
               <div title={pts ? pointsTitle(pts) : undefined}>
-                <dt>{pts?.official ? "pts / match (official)" : "pts / match"}</dt>
-                <dd className={pts?.official ? "model" : undefined}>{pts ? <>{one(pts.value)}{pts.low !== pts.high && <small> {rangeText(pts.low, pts.high)}</small>}</> : "–"}</dd>
+                <dt>{pts?.official ? "pts / match (official)" : pts?.from ? `pts / match (from ${pts.from})` : "pts / match"}</dt>
+                <dd className={pts?.official || pts?.from ? "model" : undefined}>{pts ? <>{one(pts.value)}{pts.low !== pts.high && <small> {rangeText(pts.low, pts.high)}</small>}</> : "–"}</dd>
               </div>
               <div><dt>OPR</dt><dd>{one(opr)}</dd></div>
               <div><dt>cycles / match</dt><dd>{cyc ? one(cyc.value) : "–"}</dd></div>

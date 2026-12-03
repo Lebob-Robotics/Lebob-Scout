@@ -43,7 +43,7 @@ export function AllianceScreen({ ctx }: { ctx: Ctx }) {
               <thead>
                 <tr>
                   <th className="num">Seed</th><th>Captain</th><th>Pick</th>
-                  <th className="num" title="The two teams' strengths added: scouted points per match, or the official share">Strength</th><th className="num">Finish</th>
+                  <th className="num" title="The two teams' strengths added: scouted points per match (with the figure carried in from an earlier event), or the OPR for a team never scouted">Strength</th><th className="num">Finish</th>
                 </tr>
               </thead>
               <tbody>

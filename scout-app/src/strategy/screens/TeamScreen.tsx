@@ -57,7 +57,7 @@ export function TeamScreen({ ctx, team, onTeam }: { ctx: Ctx; team: number; onTe
               ["OPR", opr != null ? <RangeBar value={opr} low={range?.low ?? opr} high={range?.high ?? opr} max={scale.rating}
                 title={range ? `${rangeText(range.low, range.high)} likely` : ""} /> : "–"],
               ...(start ? [[`OPR at ${start.event}`, one(start.opr)]] as [string, string][] : []),
-              ["points / match", points ? <RangeBar value={points.value} low={points.low} high={points.high} max={scale.points} title={pointsTitle(points)} grey={points.official} /> : "–"],
+              ["points / match", points ? <RangeBar value={points.value} low={points.low} high={points.high} max={scale.points} title={pointsTitle(points)} grey={points.official || !!points.from} note={points.from && `from ${points.from}`} /> : "–"],
               ["tips / match", one(tipsPerMatch(row?.hiveRating ?? null))],
               ["real rank", whole(proj?.rankNow)],
               ["times scouted", profile ? String(profile.matches) : "–"],

@@ -43,6 +43,11 @@ test("pointsFigure: scouted points with the low and high match, else the officia
   expect(pointsFigure({ matches: 0, points: 0 }, [10, 30, 20])).toEqual({ value: 20, low: 10, high: 30, official: true });
   expect(pointsFigure(undefined, [12])).toEqual({ value: 12, low: 12, high: 12, official: true });
   expect(pointsFigure(undefined, [])).toBeNull();
+  // Carried in from an earlier event: shown until this event has a report, ahead of the official share.
+  const carried = { points: 55, low: 40, high: 70, name: "WA Qualifier" };
+  expect(pointsFigure({ matches: 0, points: 0 }, [10, 30], carried)).toEqual({ value: 55, low: 40, high: 70, official: false, from: "WA Qualifier" });
+  expect(pointsFigure({ matches: 1, points: 30 }, [], carried)).toEqual({ value: 30, low: 30, high: 30, official: false });
+  expect(pointsTitle({ value: 55, low: 40, high: 70, official: false, from: "WA Qualifier" })).toBe("40.0 to 70.0 scouted at WA Qualifier: not scouted at this event yet");
   expect(pointsTitle({ value: 20, low: 10, high: 30, official: true })).toBe("Official points share (not scouted)");
   expect(pointsTitle({ value: 20, low: 10, high: 30, official: false })).toBe("10.0 to 30.0 scouted");
 });

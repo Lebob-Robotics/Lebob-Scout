@@ -22,7 +22,7 @@ export function MatchesScreen({ ctx }: { ctx: Ctx }) {
     f, rs: robotsOf(f, (t) => scoutedMatchPoints(ctx.profile(t)?.matchPoints, f), (t) => ctx.officialShare(f.matchUuid, t)),
   }));
   const anyOfficial = rows.some(({ f, rs }) => (f.played && rs.some((r) => r.points?.official)) || (!f.played && (f.officialRed || f.officialBlue)));
-  const expected = (v: number | null, official?: boolean) => <PtsFig pts={v == null ? null : { value: v, official: !!official }} tag={false} round />;
+  const expected = (v: number | null, official?: boolean, lean?: string) => <PtsFig pts={v == null ? null : { value: v, official: !!official }} tag={false} round why={`Not scouted at this event: ${lean || "counted by other figures"}`} />;
   return (
     <div className="strategy-screen">
       <Card title="Schedule">
@@ -47,7 +47,7 @@ export function MatchesScreen({ ctx }: { ctx: Ctx }) {
                     <td className="num">
                       {f.played ? `${f.redActual ?? "–"}–${f.blueActual ?? "–"}`
                         : none ? <span className="caption keep" title={`No data on ${f.missing!.join(", ")}`}>Not enough data</span>
-                        : <span className="expected">≈{expected(f.redScore, f.officialRed)}–{expected(f.blueScore, f.officialBlue)}</span>}
+                        : <span className="expected">≈{expected(f.redScore, f.officialRed, f.redLean)}–{expected(f.blueScore, f.officialBlue, f.blueLean)}</span>}
                     </td>
                     <td className="num">{none ? "–" : pct(f.pRed)}</td>
                     <td className="num">{won == null ? "" : won ? "✓" : "✗"}</td>
@@ -57,7 +57,7 @@ export function MatchesScreen({ ctx }: { ctx: Ctx }) {
             </tbody>
           </table>
         </div>
-        {anyOfficial && <p className="caption"><span className="fig model">Italic</span> figures count a robot by its official share (the alliance's score less its scouted partner, or half) where nobody scouted it.</p>}
+        {anyOfficial && <p className="caption"><span className="fig model">Italic</span> figures count a robot nobody scouted at this event. In a match still to play: by its scouted figure from an earlier event, or its OPR if it was never scouted. In a played match: by its official share (the alliance's score less its scouted partner, or half).</p>}
       </Card>
     </div>
   );

@@ -588,6 +588,10 @@ button.team-link:hover b, button.team-link:focus-visible b { color: var(--accent
 .rbar { position: relative; flex: none; width: 140px; height: 8px; border-radius: 4px; background: var(--bar-track); }
 .rbar-band { position: absolute; top: 0; height: 100%; border-radius: 4px; background: var(--bar-band); }
 .rbar-mark { position: absolute; top: -3px; width: 3px; height: 14px; margin-left: -1.5px; border-radius: 1px; background: var(--bar-mark); }
+/* Where a carried figure came from ("from WA Scrimmage"): under the bar in a table, so the column is no wider. */
+.rcell { position: relative; }
+.rnote { position: absolute; left: calc(2.6em + .6rem); top: calc(100% - 3px); font: 500 .6875rem/1.2 var(--font-sans); color: var(--muted); white-space: nowrap; }
+.tiles .rnote { position: static; }
 .rcell.grey { color: var(--fg); }
 .rcell.grey .rbar-band { background: var(--bar-grey-band); }
 .rcell.grey .rbar-mark { background: var(--bar-grey-mark); }

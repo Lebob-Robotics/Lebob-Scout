@@ -12,7 +12,14 @@ test("the dev games cover every dev match and five more quals, with official sco
   ms.forEach((m) => expect(gs.find((g) => g.matchUuid === m.matchUuid)!.redScore != null).toBe(m.actualTime != null));
   expect(gs.filter((g) => g.level === "qual" && g.redScore == null).map((g) => g.number)).toEqual([11, 12, 13, 14, 15, 16]);
   gs.forEach((g) => expect([...g.red, ...g.blue].every((t) => t > 0)).toBe(true));
-  expect(await api.games("dev-event-next")).toEqual([]);
+  // The next dev event: five qualifications, none played, and the dev qualifier's played matches as its earlier event.
+  const next = await api.games("dev-event-next");
+  expect(next.map((g) => [g.level, g.number, g.redScore])).toEqual([1, 2, 3, 4, 5].map((n) => ["qual", n, null]));
+  const [before] = await api.earlier("dev-event-next");
+  expect(before.code).toBe("DEVNOW");
+  expect(before.games.length).toBeGreaterThan(0);
+  expect(before.games.every((g) => g.redScore != null)).toBe(true);
+  expect(await api.games("some-other-event")).toEqual([]);
 });
 
 test("the dev standing counts 3 RP a win, 1 a tie, 1 bonus at 70 points", async () => {
@@ -75,5 +82,5 @@ test("the dev earlier event has scored matches for six of the eight teams", asyn
   const teams = new Set(e.games.flatMap((g) => [...g.red, ...g.blue]));
   expect(teams.size).toBe(6);
   expect(teams.has(14469) || teams.has(21230)).toBe(false);
-  expect(await api.earlier("dev-event-next")).toEqual([]);
+  expect(await api.earlier("some-other-event")).toEqual([]);
 });

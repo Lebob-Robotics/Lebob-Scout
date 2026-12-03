@@ -3,6 +3,7 @@ import type { EventRow, TeamProfile, TeamsTab } from "../shared/api";
 import mark from "./assets/strategy-mark.png";
 import { firstEvent } from "../shared/schedule";
 import type { Earlier, StrategyApi } from "./api";
+import { readCarried } from "./carry";
 import { work, type Read } from "./work";
 import type { Four } from "./custom";
 import { keepShut, likely, matchLabels, pointsFigure, scaleMax } from "./logic";
@@ -53,13 +54,15 @@ export type Ctx = {
   model: Model; labels: Map<string, string>;
   scouting: Load<TeamsTab>; retryScouting(): void; profile(team: number): TeamProfile | undefined;
   maps: Load<TeamMap[]>; retryMaps(): void;
-  // Each team's strength from scouting (or its official share), and bonus RP per qualification match.
+  // Each team's strength (scouting here blended with the scouting carried in, else our OPR), and bonus RP per
+  // qualification match.
   strengths: Map<number, Strength>; bonusRates: Map<number, number>;
   // A robot's official share of a played match: the alliance's score less its scouted partner, or half.
   officialShare(matchUuid: string, team: number): number | null;
   // Cycles from our scouting (teamCycles), one entry per scouted team.
   cycles: Load<TeamCycles[]>; retryCycles(): void; teamCycles(team: number): TeamCycles | undefined;
-  // Points per match (scouted, else the official share) and each bar column's track length.
+  // Points per match (scouted here, else carried in from an earlier event, else the official share) and each bar
+  // column's track length.
   points(team: number): Figure | null; scale: { rating: number; points: number; cycles: number };
   // Times on the event's clock when the settings say so and the Teams tab knows its zone; else this device's.
   timeZone?: string;
@@ -142,15 +145,15 @@ export default function StrategyApp({ api, ourTeam, signedOut = false, onSignIn 
           : events.state === "failed" ? <p>Couldn't load the event list. <button type="button" onClick={retryEvents}>Retry</button></p>
           : !event ? <p>No events yet.</p> : null)}
         {/* Kept while Settings is open, so the team and match picked and the figures stay as they were. */}
-        {event && <EventView key={event.eventUuid} api={api} eventUuid={event.eventUuid} tab={tab} go={go} tick={tick} settings={settings} onSettings={change} />}
+        {event && <EventView key={event.eventUuid} api={api} eventUuid={event.eventUuid} event={event} events={list} tab={tab} go={go} tick={tick} settings={settings} onSettings={change} />}
       </div>
       <footer className="foot-brand foot-wide">Lebob Strategy · FTC team 29550</footer>
     </>
   );
 }
 
-function EventView({ api, eventUuid, tab, go, tick, settings, onSettings }: {
-  api: StrategyApi; eventUuid: string; tab: Tab; go(t: Tab): void; tick: number; settings: Settings; onSettings(patch: Partial<Settings>): void;
+function EventView({ api, eventUuid, event, events, tab, go, tick, settings, onSettings }: {
+  api: StrategyApi; eventUuid: string; event: EventRow; events: EventRow[]; tab: Tab; go(t: Tab): void; tick: number; settings: Settings; onSettings(patch: Partial<Settings>): void;
 }) {
   const [team, setTeam] = useState<number | null>(null);
   const [matchUuid, setMatchUuid] = useState<string | null>(null);
@@ -169,9 +172,12 @@ function EventView({ api, eventUuid, tab, go, tick, settings, onSettings }: {
   const [scouting, retryScouting] = useLoad(eventUuid, () => api.teamsTab(eventUuid), tick);
   const [maps, retryMaps] = useLoad(eventUuid, () => api.fieldMaps(eventUuid), tick);
   const [cycles, retryCycles] = useLoad(eventUuid, () => api.teamCycles(eventUuid), tick);
+  // The scouting each team carried in from our earlier events. Until it loads, or if it fails, nothing is carried.
+  const [carry] = useLoad(eventUuid, () => readCarried((e) => api.teamsTab(e), event, events), tick);
+  const carried = carry.state === "ok" ? carry.data : undefined;
 
   // Everything worked out from scouting and the official scores, once per new read.
-  const worked = useMemo(() => (model.state === "ok" ? work(model.data, scouting.state === "ok" ? scouting.data : null) : null), [model, scouting]);
+  const worked = useMemo(() => (model.state === "ok" ? work(model.data, scouting.state === "ok" ? scouting.data : null, carried) : null), [model, scouting, carried]);
 
   if (tab === "settings") return null;
   if (model.state !== "ok") {
@@ -181,7 +187,7 @@ function EventView({ api, eventUuid, tab, go, tick, settings, onSettings }: {
   if (!m.games.length && !m.teams.length) return <p>No matches yet for this event.</p>;
 
   const ourTeam = settings.ourTeam;
-  const points = (n: number) => pointsFigure(profiles.get(n), shares.get(n) ?? []);
+  const points = (n: number) => pointsFigure(profiles.get(n), shares.get(n) ?? [], carried?.get(n));
   const byTeam = new Map(cycles.state === "ok" ? cycles.data.map((c) => [c.teamNumber, c]) : []);
   const ctx: Ctx = {
     api, eventUuid, ourTeam, settings, changeSettings: onSettings, model: m, labels: matchLabels(m.forecasts),

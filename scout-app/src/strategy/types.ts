@@ -16,8 +16,9 @@ export type Forecast = {
   redBonus: [number | null, number | null, number | null]; blueBonus: [number | null, number | null, number | null];
   redActual: number | null; blueActual: number | null; preHit: boolean | null;
   prePRed: number | null; prePBlue: number | null; preRedScore: number | null; preBlueScore: number | null;
-  // Scouting forecasts only: robots with no strength (no figures then), and sides that lean on an official share.
-  missing?: number[]; officialRed?: boolean; officialBlue?: boolean;
+  // Scouting forecasts only: robots with no strength (no figures then), sides with a robot not scouted at this
+  // event, and what those robots are counted by instead ("14380 from LBTOP10, 26000 by OPR"; empty with none).
+  missing?: number[]; officialRed?: boolean; officialBlue?: boolean; redLean?: string; blueLean?: string;
 };
 export type Projection = {
   teamNumber: number; teamName: string; rankNow: number | null; rpNow: number | null; rsNow: number | null; expRank: number | null;

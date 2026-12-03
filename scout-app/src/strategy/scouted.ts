@@ -1,5 +1,7 @@
-// Forecasts from our scouting, never the rating. A team's strength is its scouted points per match, or, when nobody
-// scouted it, its official share of its alliances' scores. Win chances, expected scores and RP all come from these.
+// Forecasts from our scouting. A team's strength is its scouted points per match, blended with the scouted figure it
+// carried in from an earlier event of ours; a team nobody ever scouted uses our OPR. Win chances, expected scores and
+// RP all come from these.
+import { CARRY_GROWTH } from "./opr";
 import type { Forecast, Projection } from "./types";
 
 // A match from the schedule with its official result (Match and Presence objects; no model).
@@ -12,7 +14,15 @@ export const label = (g: Game) => `${g.level === "qual" ? "Q" : "P"}${g.number}`
 
 type MatchPoints = { matchType: string; matchNumber: number; points: number }[];
 export type Scouting = { matches: number; points: number; matchPoints?: MatchPoints } | undefined;
-export type Strength = { mean: number; sd: number; source: "scouted" | "official" };
+// source: "scouted" has scouting at this event (blended with a carried figure while `from` is set); "carried" only
+// the figure carried in; "opr" our OPR, for a team never scouted; "official" its official shares, when it has no OPR
+// either. `from` names the event a carried figure came from.
+export type Strength = { mean: number; sd: number; source: "scouted" | "carried" | "opr" | "official"; from?: string };
+// A carried figure counts as this many matches' worth of scouting at this event.
+export const CARRY_WEIGHT = 1.5;
+// `replay`: the figure is from one of our replays of a robot's best match, so it is not grown (it already reads high).
+export type CarriedFigure = { points: number; name: string; replay?: boolean };
+export type OprFigure = { opr: number; se: number };
 
 export const DEFAULT_SPREAD = 15;
 const r1 = (x: number) => Math.round(x * 10) / 10;
@@ -65,15 +75,36 @@ export function officialShare(g: Game, team: number, scouting: (team: number) =>
   return seen.every((v) => v != null) ? score - seen.reduce((a, v) => a + v!, 0) : score / (partners.length + 1);
 }
 
-// Each team's strength: scouted points per match (spread from its scouted matches), else its official shares
-// (mean and spread). Fewer than two figures take the event's pooled spread. A team with neither has none.
-export function strengths(teams: number[], games: Game[], scouting: (team: number) => Scouting): Map<number, Strength> {
+// Each team's strength, in this order:
+//   - carried in and maybe scouted here: (carried × CARRY_WEIGHT + points scouted here) / (CARRY_WEIGHT + matches
+//     scouted here), the carried figure first multiplied by CARRY_GROWTH unless it is from a replay. The range is wider by the carried figure's share of the blend (CARRY_WEIGHT over the same sum)
+//     times the event's pooled spread: √2 as wide before the first report here, back to normal as reports come in.
+//   - scouted here only: its points per match, spread from its scouted matches.
+//   - never scouted: our OPR, its spread the pooled spread and the OPR's own ± together.
+//   - no OPR either: its official shares (mean and spread).
+// Fewer than two figures take the event's pooled spread. A team with none of these has no strength.
+export function strengths(
+  teams: number[], games: Game[], scouting: (team: number) => Scouting,
+  carried: Map<number, CarriedFigure> = new Map(), opr: Map<number, OprFigure> = new Map(),
+): Map<number, Strength> {
   const pooled = pooledSpread(teams.map(scouting));
   const out = new Map<number, Strength>();
   teams.forEach((t) => {
-    const s = scouting(t);
-    if (s && s.matches > 0) {
-      out.set(t, { mean: s.points, sd: spread((s.matchPoints ?? []).map((m) => m.points)) ?? pooled, source: "scouted" });
+    const s = scouting(t), c = carried.get(t);
+    const n = s && s.matches > 0 ? s.matches : 0;
+    const own = n ? spread((s!.matchPoints ?? []).map((m) => m.points)) ?? pooled : pooled;
+    if (c) {
+      const share = CARRY_WEIGHT / (CARRY_WEIGHT + n);
+      out.set(t, { mean: share * c.points * (c.replay ? 1 : CARRY_GROWTH) + (1 - share) * (n ? s!.points : 0), sd: Math.hypot(own, share * pooled), source: n ? "scouted" : "carried", from: c.name });
+      return;
+    }
+    if (n) {
+      out.set(t, { mean: s!.points, sd: own, source: "scouted" });
+      return;
+    }
+    const o = opr.get(t);
+    if (o) {
+      out.set(t, { mean: o.opr, sd: Math.hypot(pooled, o.se), source: "opr" });
       return;
     }
     const shares = games.map((g) => officialShare(g, t, scouting)).filter((v): v is number => v != null);
@@ -99,11 +130,19 @@ export function bonusRates(games: Game[], projections: Projection[]): Map<number
   return out;
 }
 
+// What a robot's strength leans on when it has no scouting at this event; null when it has.
+export function leanOf(team: number, s: Strength): string | null {
+  if (s.source === "scouted") return null;
+  return `${team} ${s.source === "carried" ? `from ${s.from}` : s.source === "opr" ? "by OPR" : "by official share"}`;
+}
+
 // One alliance's expected score: its strengths added, with the 80% range; null if any robot has no strength.
-export function allianceScore(teams: number[], st: Map<number, Strength>): { mean: number; sd: number; official: boolean } | null {
+// `official` says a robot has no scouting at this event, and `lean` what each such robot is counted by instead.
+export function allianceScore(teams: number[], st: Map<number, Strength>): { mean: number; sd: number; official: boolean; lean: string[] } | null {
   const ss = teams.map((t) => st.get(t));
   if (ss.some((s) => !s)) return null;
-  return { mean: ss.reduce((a, s) => a + s!.mean, 0), sd: Math.sqrt(ss.reduce((a, s) => a + s!.sd ** 2, 0)), official: ss.some((s) => s!.source === "official") };
+  const lean = teams.flatMap((t, i) => leanOf(t, ss[i]!) ?? []);
+  return { mean: ss.reduce((a, s) => a + s!.mean, 0), sd: Math.sqrt(ss.reduce((a, s) => a + s!.sd ** 2, 0)), official: lean.length > 0, lean };
 }
 
 // The chances: d = red − blue, s = sqrt(sdRed² + sdBlue²); pRed = Φ((d − 0.5)/s), pBlue = Φ((−d − 0.5)/s), pTie the rest.
@@ -142,7 +181,7 @@ export function scoutForecasts(games: Game[], st: Map<number, Strength>, rates: 
       pRed: r2(c.pRed), pBlue: r2(c.pBlue), pTie: r2(c.pTie),
       redRp: qual ? r2(3 * c.pRed + c.pTie + bonus(g.red)) : null, blueRp: qual ? r2(3 * c.pBlue + c.pTie + bonus(g.blue)) : null,
       preHit: played && winner ? (winner === "red" ? g.redScore! > g.blueScore! : g.blueScore! > g.redScore!) : null,
-      officialRed: red.official, officialBlue: blue.official,
+      officialRed: red.official, officialBlue: blue.official, redLean: red.lean.join(", "), blueLean: blue.lean.join(", "),
     };
   });
 }

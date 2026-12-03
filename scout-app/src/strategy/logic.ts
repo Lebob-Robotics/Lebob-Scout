@@ -25,18 +25,24 @@ export function bar(value: number, low: number, high: number, max: number): { le
 // A column's track length: the largest high end, never 0.
 export const scaleMax = (highs: number[]) => Math.max(0, ...highs.filter(Number.isFinite)) || 1;
 
-// Points per match for a team: what our scouts saw (with the lowest and highest scouted match), or, when nobody
-// scouted it, its official points share (the point split) averaged over its played matches. Null when neither.
-export type Figure = { value: number; low: number; high: number; official: boolean };
-export function pointsFigure(profile: { matches: number; points: number; pointsLow?: number; pointsHigh?: number } | undefined, shares: number[]): Figure | null {
+// Points per match for a team: what our scouts saw at this event (with the lowest and highest scouted match); until
+// they have, the scouted figure carried in from an earlier event of ours (`from` names it); or, when nobody ever
+// scouted it, its official points share (the point split) averaged over its played matches. Null when none.
+export type Figure = { value: number; low: number; high: number; official: boolean; from?: string };
+export function pointsFigure(
+  profile: { matches: number; points: number; pointsLow?: number; pointsHigh?: number } | undefined, shares: number[],
+  carried?: { points: number; low: number; high: number; name: string },
+): Figure | null {
   if (profile && profile.matches > 0) {
     return { value: profile.points, low: profile.pointsLow ?? profile.points, high: profile.pointsHigh ?? profile.points, official: false };
   }
+  if (carried) return { value: carried.points, low: carried.low, high: carried.high, official: false, from: carried.name };
   if (!shares.length) return null;
   return { value: shares.reduce((a, b) => a + b, 0) / shares.length, low: Math.min(...shares), high: Math.max(...shares), official: true };
 }
 // The hover text for a points bar.
-export const pointsTitle = (f: Figure) => (f.official ? "Official points share (not scouted)" : `${rangeText(f.low, f.high)} scouted`);
+export const pointsTitle = (f: Figure) => (f.official ? "Official points share (not scouted)"
+  : f.from ? `${rangeText(f.low, f.high)} scouted at ${f.from}: not scouted at this event yet` : `${rangeText(f.low, f.high)} scouted`);
 
 // TIPS per match from the model's HIVE rating (20 points a TIP).
 export const tipsPerMatch = (hiveRating: number | null) => (hiveRating == null ? null : hiveRating / 20);
