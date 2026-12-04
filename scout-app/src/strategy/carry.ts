@@ -28,6 +28,11 @@ export function carrySources<T extends Dated>(event: Dated | undefined, all: T[]
   return all.filter((e) => e.eventUuid !== event.eventUuid && at(e) < t && at(e) >= t - SEASON_DAYS * 86_400_000);
 }
 
+// Teams whose earlier scouted points are never carried, so they start from OPR until they are scouted here (5 Dec,
+// Sean). 29550, our own robot: rebuilt since the qualifier and the scrimmage. 11146 Barker Redbacks: its one report is
+// of a match where it stopped for the last 30 seconds; the report is kept (not VOID) for its heatmap and cycles.
+export const NOT_CARRIED = [29550, 11146];
+
 // Each team's carried figure from the sources' scouting: real events first and replays after, each oldest first, a
 // later one replacing an earlier one. So a replay wins where the team was scouted in one, and otherwise the most
 // recent real event. A team scouted in none has no entry.
@@ -35,7 +40,7 @@ export function carryScouting(sources: { event: Dated; teams: ScoutedTeam[] }[])
   const order = [...sources].sort((a, b) => Number(madeUp(a.event)) - Number(madeUp(b.event)) || at(a.event) - at(b.event) || a.event.eventCode.localeCompare(b.event.eventCode));
   const out = new Map<number, Carried>();
   order.forEach(({ event, teams }) => teams.forEach((t) => {
-    if (!(t.matches > 0) || !Number.isFinite(t.points)) return;
+    if (!(t.matches > 0) || !Number.isFinite(t.points) || NOT_CARRIED.includes(t.teamNumber)) return;
     out.set(t.teamNumber, {
       points: t.points, low: t.pointsLow ?? t.points, high: t.pointsHigh ?? t.points, matches: t.matches,
       code: event.eventCode, name: shortName(event), replay: madeUp(event),

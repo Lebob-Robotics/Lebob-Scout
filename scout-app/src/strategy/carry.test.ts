@@ -41,6 +41,13 @@ test("carryScouting: a replay of the team's best match wins, else the most recen
   expect(carryScouting([{ event: scrim, teams: [team(2, 55)] }, { event: qual, teams: [team(2, 35)] }]).get(2)!.code).toBe("LBSCRIM");
 });
 
+test("carryScouting: a team in NOT_CARRIED is never carried, from any event", () => {
+  const sources = [{ event: qual, teams: [team(29550, 54, 5), team(2, 35)] }, { event: scrim, teams: [team(29550, 25, 2), team(2, 55)] }, { event: top, teams: [team(29550, 90, 1), team(11146, 80, 1)] }];
+  expect(carryScouting(sources).has(29550)).toBe(false);
+  expect(carryScouting(sources).has(11146)).toBe(false);
+  expect(carryScouting(sources).get(2)!.code).toBe("LBSCRIM");
+});
+
 test("readCarried: reads each source's scouting, and leaves out an event whose read fails", async () => {
   const asked: string[] = [];
   const teamsTab = async (e: string) => {
