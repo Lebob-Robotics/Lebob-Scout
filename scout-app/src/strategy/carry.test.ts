@@ -48,6 +48,25 @@ test("carryScouting: a team in NOT_CARRIED is never carried, from any event", ()
   expect(carryScouting(sources).get(2)!.code).toBe("LBSCRIM");
 });
 
+test("carryScouting: practice runs count match for match, on top of whatever was carried", () => {
+  const prac = ev("LBCMPPRAC", "2026-12-04", "AUCMP Practice");
+  const got = carryScouting([
+    { event: prac, teams: [team(1, 90, 1), team(2, 70, 2, 60, 80), team(3, 40, 1), team(29550, 66, 1), team(4, 0, 0)] },
+    { event: top, teams: [team(1, 150, 1)] },
+    { event: scrim, teams: [team(2, 50, 3, 40, 60), team(29550, 25, 2)] },
+  ]);
+  // 1: a replay figure (not grown, worth 1.5 matches) and one practice run: (150 × 1.5 + 90) / 2.5.
+  expect(got.get(1)).toMatchObject({ points: 126, weight: 2.5, replay: true, code: "LBCMPPRAC", name: "AUCMP Practice", low: 90, high: 150 });
+  // 2: a real event's figure is grown by 1.15 first: (50 × 1.15 × 1.5 + 70 × 2) / 3.5.
+  expect(got.get(2)!.points).toBeCloseTo((57.5 * 1.5 + 140) / 3.5);
+  expect(got.get(2)).toMatchObject({ weight: 3.5, replay: true });
+  // 3: only practice. Its run is its figure, worth one match.
+  expect(got.get(3)).toMatchObject({ points: 40, weight: 1, replay: true });
+  // Our own robot: its scrimmage is never carried, its practice run is.
+  expect(got.get(29550)).toMatchObject({ points: 66, weight: 1 });
+  expect(got.has(4)).toBe(false);
+});
+
 test("readCarried: reads each source's scouting, and leaves out an event whose read fails", async () => {
   const asked: string[] = [];
   const teamsTab = async (e: string) => {

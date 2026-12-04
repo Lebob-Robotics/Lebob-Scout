@@ -6,10 +6,14 @@
 // in `strengths` (scouted.ts).
 import type { EventRow, TeamsTab } from "../shared/api";
 import { SEASON_DAYS } from "./api";
+import { CARRY_GROWTH } from "./opr";
+import { CARRY_WEIGHT } from "./scouted";
 
 // `name` is what the screens call the event ("from WA Scrimmage"): its name, or its code when the name is long.
-// `replay` marks a figure from a replay event: strengths do not grow it (see CARRY_GROWTH in opr.ts).
-export type Carried = { points: number; low: number; high: number; matches: number; code: string; name: string; replay: boolean };
+// `replay` marks a figure that strengths do not grow (see CARRY_GROWTH in opr.ts): one from a replay event, or one
+// with practice runs in it. `weight` is how many matches' worth of scouting the figure counts as at the event
+// (CARRY_WEIGHT when not set).
+export type Carried = { points: number; low: number; high: number; matches: number; code: string; name: string; replay: boolean; weight?: number };
 type Dated = Pick<EventRow, "eventUuid" | "eventCode" | "eventName" | "dateStart">;
 type ScoutedTeam = Pick<TeamsTab["teams"][number], "teamNumber" | "matches" | "points" | "pointsLow" | "pointsHigh">;
 
@@ -17,6 +21,10 @@ const at = (e: Dated) => (e.dateStart ? Date.parse(e.dateStart) : NaN);
 // Our events that replay other events' best matches (LBTOP10, and LBBEST and LBTOP before it).
 export const REPLAY = /^LB(TOP|BEST)/i;
 const madeUp = (e: Dated) => REPLAY.test(e.eventCode);
+// Our events of practice runs at the event itself (LBCMPPRAC, AUCMP's practice slots): the same robot on the same
+// day, so each run counts like a match scouted at the event (see carryScouting).
+export const PRACTICE = /^LB\w*PRAC/i;
+const practice = (e: Dated) => PRACTICE.test(e.eventCode);
 const NAME_MAX = 20;
 export const shortName = (e: Pick<Dated, "eventCode" | "eventName">) => (e.eventName && e.eventName.length <= NAME_MAX ? e.eventName : e.eventCode);
 
@@ -36,7 +44,12 @@ export const NOT_CARRIED = [29550, 11146];
 // Each team's carried figure from the sources' scouting: real events first and replays after, each oldest first, a
 // later one replacing an earlier one. So a replay wins where the team was scouted in one, and otherwise the most
 // recent real event. A team scouted in none has no entry.
-export function carryScouting(sources: { event: Dated; teams: ScoutedTeam[] }[]): Map<number, Carried> {
+// Practice runs come last and are not replaced or dropped: each run counts as one match, so a team's figure becomes
+// (earlier figure × its weight + practice points) / (its weight + practice runs), the earlier figure grown first when
+// it is from a real event, and the result is not grown again. A team with only practice runs has their average,
+// counted as that many matches. NOT_CARRIED does not apply to practice: it is the robot the team brought.
+export function carryScouting(all: { event: Dated; teams: ScoutedTeam[] }[]): Map<number, Carried> {
+  const sources = all.filter((s) => !practice(s.event));
   const order = [...sources].sort((a, b) => Number(madeUp(a.event)) - Number(madeUp(b.event)) || at(a.event) - at(b.event) || a.event.eventCode.localeCompare(b.event.eventCode));
   const out = new Map<number, Carried>();
   order.forEach(({ event, teams }) => teams.forEach((t) => {
@@ -44,6 +57,17 @@ export function carryScouting(sources: { event: Dated; teams: ScoutedTeam[] }[])
     out.set(t.teamNumber, {
       points: t.points, low: t.pointsLow ?? t.points, high: t.pointsHigh ?? t.points, matches: t.matches,
       code: event.eventCode, name: shortName(event), replay: madeUp(event),
+    });
+  }));
+  all.filter((s) => practice(s.event)).sort((a, b) => at(a.event) - at(b.event)).forEach(({ event, teams }) => teams.forEach((t) => {
+    if (!(t.matches > 0) || !Number.isFinite(t.points)) return;
+    const before = out.get(t.teamNumber);
+    const w = before ? before.weight ?? CARRY_WEIGHT : 0, grow = before && !before.replay ? CARRY_GROWTH : 1;
+    const low = t.pointsLow ?? t.points, high = t.pointsHigh ?? t.points;
+    out.set(t.teamNumber, {
+      points: ((before ? before.points * grow * w : 0) + t.points * t.matches) / (w + t.matches),
+      low: before ? Math.min(before.low * grow, low) : low, high: before ? Math.max(before.high * grow, high) : high,
+      matches: t.matches, code: event.eventCode, name: shortName(event), replay: true, weight: w + t.matches,
     });
   }));
   return out;

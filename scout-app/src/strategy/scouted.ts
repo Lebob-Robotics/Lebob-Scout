@@ -21,7 +21,8 @@ export type Strength = { mean: number; sd: number; source: "scouted" | "carried"
 // A carried figure counts as this many matches' worth of scouting at this event.
 export const CARRY_WEIGHT = 1.5;
 // `replay`: the figure is from one of our replays of a robot's best match, so it is not grown (it already reads high).
-export type CarriedFigure = { points: number; name: string; replay?: boolean };
+// `weight`: how many matches' worth the figure counts as, when not CARRY_WEIGHT (a figure with practice runs in it).
+export type CarriedFigure = { points: number; name: string; replay?: boolean; weight?: number };
 export type OprFigure = { opr: number; se: number };
 
 export const DEFAULT_SPREAD = 15;
@@ -94,7 +95,7 @@ export function strengths(
     const n = s && s.matches > 0 ? s.matches : 0;
     const own = n ? spread((s!.matchPoints ?? []).map((m) => m.points)) ?? pooled : pooled;
     if (c) {
-      const share = CARRY_WEIGHT / (CARRY_WEIGHT + n);
+      const w = c.weight ?? CARRY_WEIGHT, share = w / (w + n);
       out.set(t, { mean: share * c.points * (c.replay ? 1 : CARRY_GROWTH) + (1 - share) * (n ? s!.points : 0), sd: Math.hypot(own, share * pooled), source: n ? "scouted" : "carried", from: c.name });
       return;
     }
