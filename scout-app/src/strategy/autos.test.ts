@@ -1,5 +1,8 @@
 import { expect, test } from "vitest";
-import { SAME_AUTO, asDrawn, averagedAutos, chaikin, meanDistance, onOurSide, resample, shotMarks, turn, type AutoPath, type Pt } from "./autos";
+import {
+  RESAMPLE, SAME_AUTO, STRAIGHTEN, asDrawn, chaikin, meanDistance, onOurSide, resample, roundCorners, routineCaption, routines, shotMarks, straighten, turn,
+  type AutoPath, type Pt,
+} from "./autos";
 
 const path = (label: string, alliance: string, points: string, shots?: AutoPath["shots"]): AutoPath => ({ label, alliance, points, ...(shots ? { shots } : {}) });
 
@@ -29,35 +32,57 @@ test("the dev data: the same route run on both sides is close, a different start
   expect(other).toBeGreaterThan(SAME_AUTO * 2);
 });
 
-test("averagedAutos averages every auto into one rounded path, with each square's shots averaged over all of them", () => {
-  const autos = averagedAutos([
-    path("Q1", "red", "4,22 16,26 30,38 40,46|38,44", [{ square: "C3", count: 2 }]),
-    path("Q2", "blue", "96,74 84,70 70,60 62,52", [{ square: "D4", count: 1 }]), // C3 turned is D4
-    path("Q3", "red", "6,24 18,28 32,40 42,46", [{ square: "C3", count: 3 }, { square: "B2", count: 1 }]),
-    path("Q4", "red", "6,70 30,80 50,90"),
-    path("Q5", "blue", "", [{ square: "E5", count: 1 }]),
-  ]);
-  expect(autos).toHaveLength(1);
-  const [one] = autos;
-  expect(one.labels).toEqual(["Q1", "Q2", "Q3", "Q4", "Q5"]);
-  expect(one.alliance).toBe("red");
-  expect(one.lines).toHaveLength(1);
-  expect(one.lines[0].length).toBeGreaterThan(24); // rounded
-  // C3: 2 + 1 (Q2 turned) + 3 over five autos; B2: 1 over five; E5 from blue Q5 turned is B2.
-  expect(one.shots).toEqual([{ square: "B2", count: 0.4 }, { square: "C3", count: 1.2 }]);
+test("straighten drops the wobble and keeps the turns", () => {
+  expect(straighten([[0, 0], [10, 2], [20, -2], [30, 0], [32, 15], [30, 30]])).toEqual([[0, 0], [30, 0], [30, 30]]);
+  // A bend smaller than the strength is no turn at all; a larger one stays.
+  expect(straighten([[0, 0], [10, STRAIGHTEN - 1], [20, 0]])).toEqual([[0, 0], [20, 0]]);
+  expect(straighten([[0, 0], [10, STRAIGHTEN + 1], [20, 0]])).toEqual([[0, 0], [10, STRAIGHTEN + 1], [20, 0]]);
+  expect(straighten([[3, 4], [5, 6]])).toEqual([[3, 4], [5, 6]]);
 });
 
-test("averagedAutos draws the one path on the side most autos ran on, and leaves a single auto as drawn", () => {
-  const autos = averagedAutos([
-    path("Q1", "blue", "96,74 84,70 70,60 62,52", [{ square: "D4", count: 2 }]),
-    path("Q2", "blue", "96,76 84,72 70,62 62,54", [{ square: "D4", count: 2 }]),
-    path("Q3", "red", "4,22 16,26 30,38 40,46", [{ square: "C3", count: 2 }]),
-  ]);
-  expect(autos).toHaveLength(1);
-  expect(autos[0].alliance).toBe("blue");
-  expect(autos[0].lines[0][0][0]).toBeGreaterThan(90);
-  expect(autos[0].shots).toEqual([{ square: "D4", count: 2 }]);
-  expect(averagedAutos([path("Q1", "red", "4,22 16,26")])).toEqual(asDrawn([path("Q1", "red", "4,22 16,26")]));
+test("roundCorners curves each corner a little, keeps the legs and the ends, and never cuts past half a short leg", () => {
+  expect(roundCorners([[0, 0], [10, 0], [10, 10]], 2, 2)).toEqual([[0, 0], [8, 0], [9.5, 0.5], [10, 2], [10, 10]]);
+  expect(roundCorners([[0, 0], [2, 0], [2, 2]], 3, 1)).toEqual([[0, 0], [1, 0], [2, 1], [2, 2]]);
+  expect(roundCorners([[0, 0], [5, 5]])).toEqual([[0, 0], [5, 5]]);
+});
+
+const five = [
+  path("Q4", "red", "6,70 30,80 50,90"),
+  path("Q1", "red", "4,22 16,26 30,38 40,46|38,44", [{ square: "C3", count: 2 }]),
+  path("Q2", "blue", "96,74 84,70 70,60 62,52", [{ square: "D4", count: 1 }]), // the same route on the other side; D4 turned is C3
+  path("Q3", "red", "6,24 18,28 32,40 42,46", [{ square: "C3", count: 3 }, { square: "B2", count: 1 }]),
+  path("Q5", "blue", "", [{ square: "E5", count: 1 }]), // shots only; E5 turned is B2
+];
+
+test("routines groups autos that drove the same route, most-used first, with autos that have no line last", () => {
+  const all = routines(five);
+  expect(all.map((r) => [r.labels, r.runs])).toEqual([[["Q1", "Q2", "Q3"], 3], [["Q4"], 1], [["Q5"], 1]]);
+  // Each square's pieces per run: C3 2 + 1 + 3 over three runs, B2 1 over three.
+  expect(all[0].shots).toEqual([{ square: "B2", count: 0.3 }, { square: "C3", count: 2 }]);
+  expect(all[1].shots).toEqual([]);
+  expect([all[2].line, all[2].shots]).toEqual([[], [{ square: "B2", count: 1 }]]);
+  expect(all.map((r) => routineCaption(r, five.length))).toEqual(["Q1, Q2, Q3: 3 of 5", "Q4: 1 of 5", "Q5: 1 of 5"]);
+});
+
+test("a routine's line is its runs averaged on the left-hand side, then straightened", () => {
+  const [main, other] = routines(five);
+  // The three runs start at (4,22), (4,26) once turned, and (6,24): their average.
+  expect(main.line[0]).toEqual([4.7, 24]);
+  expect(main.line[main.line.length - 1]).toEqual([40, 46.7]);
+  expect(main.line.every(([x]) => x < 50)).toBe(true);
+  // Straight legs with rounded corners: far fewer points than the 24 it was averaged at, and none of them far from
+  // the plain average.
+  expect(main.line.length).toBeLessThan(RESAMPLE);
+  // One run alone is straightened too: Q4's shallow bend is under the strength, so it is one straight leg.
+  expect(other.line).toEqual([[6, 70], [50, 90]]);
+});
+
+test("two scouts in one match are two runs of one routine, named once", () => {
+  const [one, ...rest] = routines([path("Q1", "red", "6,40 22,42 40,50 52,54"), path("Q1", "red", "5,42 20,44 38,51 50,56")]);
+  expect(rest).toEqual([]);
+  expect([one.labels, one.runs, routineCaption(one, 2)]).toEqual([["Q1"], 2, "Q1: 2 of 2"]);
+  expect(routines([])).toEqual([]);
+  expect(routines([path("Q1", "red", "")])).toEqual([]);
 });
 
 test("asDrawn keeps every path, its spots and only real shots", () => {

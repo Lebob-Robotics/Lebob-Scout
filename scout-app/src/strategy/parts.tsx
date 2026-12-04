@@ -10,7 +10,7 @@ import { MAPS_NOT_READY } from "./api";
 import { hitIndex, matchName, ratingChart } from "./chart";
 import { bar, keepShut, likely, nextSort, one, popPlace, rangeText, readShut, sortRows } from "./logic";
 import type { Cell, Pts, Sort, SortValue } from "./logic";
-import { PATH_COLOURS, asDrawn, averagedAutos, onOurSide, shotMarks, type Auto, type AutoPath } from "./autos";
+import { PATH_COLOURS, asDrawn, onOurSide, routineCaption, routines, shotMarks, type Auto, type AutoPath } from "./autos";
 import type { HistoryPoint } from "./types";
 import type { Load } from "./useLoad";
 
@@ -287,14 +287,14 @@ export function HeatField({ cells, tone, starts = [], label, title, small = fals
   );
 }
 
-// A team's autos on one field: averaged (similar autos merged into one rounded path, "x3") or every path as drawn.
+// A team's autos on one field, every path as drawn.
 // Points are stored as the scout app draws them (0 to 100 across the grid area, red's wall on the left). Every auto
 // is turned to the left-hand side, the yellow (tracked) alliance, as the team's other maps are. Each auto has its own
 // colour: its drive path, the spots a scout marked, and a filled marker on each square it shot from, sized and
 // labelled by the count. Start spots from set-up show as yellow dots on that side.
 const count = (n: number) => String(Math.round(n * 10) / 10);
-export function AutoPaths({ paths, starts = [], averaged, title }: { paths: AutoPath[]; starts?: StartDot[]; averaged: boolean; title: string }) {
-  const autos = (averaged ? averagedAutos(paths) : asDrawn(paths)).map(onOurSide).map((a, i) => ({ ...a, colour: PATH_COLOURS[i % PATH_COLOURS.length] }));
+export function AutoPaths({ paths, starts = [], title }: { paths: AutoPath[]; starts?: StartDot[]; title: string }) {
+  const autos = asDrawn(paths).map(onOurSide).map((a, i) => ({ ...a, colour: PATH_COLOURS[i % PATH_COLOURS.length] }));
   const marks = shotMarks(autos);
   // Two scouts in one match give two autos with the same label: name each match once, with how many autos merged.
   const name = (a: Auto) => `${[...new Set(a.labels)].join(", ")}${a.labels.length > 1 ? ` x${a.labels.length}` : ""}`;
@@ -328,6 +328,44 @@ export function AutoPaths({ paths, starts = [], averaged, title }: { paths: Auto
         ))}
       </svg>
     </FieldFrame>
+  );
+}
+
+// A team's autos as routines (autos.ts): one small field each, most-used first, every one turned to the left-hand
+// side. Each shows the routine's line (its runs averaged, then straightened into legs) with a dot where it starts, the
+// squares it shot from shaded by pieces per run with the figure on them, as the heatmaps shade, and the start spots of
+// its matches on the wall. Under each: its matches and how many of the team's autos it holds.
+export function AutoRoutines({ paths, starts = [], title }: { paths: AutoPath[]; starts?: StartDot[]; title: string }) {
+  const field = FIELDS[CURRENT_FIELD_KEY];
+  const w = 100 / field.cols, h = 100 / field.rows;
+  const place = (square: string) => ({ col: square.charCodeAt(0) - 65, row: Number(square.slice(1)) - 1 });
+  return (
+    <div className="routines">
+      {routines(paths).map((r, i) => {
+        const caption = routineCaption(r, paths.length);
+        const max = Math.max(0, ...r.shots.map((s) => s.count));
+        return (
+          <FieldFrame key={i} small tracked title={`${title} · ${caption}`} after={<p className="routine-cap">{r.line.length ? caption : `${caption}, no line drawn`}</p>}>
+            <svg className="path-overlay routine" viewBox="0 0 100 100" role="img" aria-label={`Routine ${i + 1}: ${caption}`}>
+              {r.shots.map((s) => {
+                const { col, row } = place(s.square);
+                return <rect key={s.square} className="rshot" x={col * w} y={row * h} width={w} height={h} fillOpacity={shade(s.count, max)}><title>{`${count(s.count)} a run from ${s.square}`}</title></rect>;
+              })}
+              {starts.filter((s) => r.labels.includes(s.label)).map((s, j) => {
+                const p = wallPoint(s.wallPos, "red");
+                return <circle key={`s${j}`} className="wall ours" cx={inset(p.x)} cy={inset(p.y)} r="3"><title>{`Start ${s.label}`}</title></circle>;
+              })}
+              {r.line.length > 0 && <polyline points={r.line.map((q) => q.join(",")).join(" ")} />}
+              {r.line.length > 0 && <circle className="pstart" cx={r.line[0][0]} cy={r.line[0][1]} r="3.2" />}
+              {r.shots.map((s) => {
+                const { col, row } = place(s.square);
+                return <text key={s.square} className="rshot-n" x={(col + 0.5) * w} y={(row + 0.5) * h}>{count(s.count)}</text>;
+              })}
+            </svg>
+          </FieldFrame>
+        );
+      })}
+    </div>
   );
 }
 

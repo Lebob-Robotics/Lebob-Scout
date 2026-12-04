@@ -11,7 +11,7 @@ export type Settings = {
   ourTeam: number; // "us": our next match, our partners, the "us" tag
   heatStyle: HeatStyle; // heatmaps as squares, or smooth shading that blends between them
   heatField: HeatField; // the Team heatmap on the full field, or the lower half folded onto the upper half
-  autoStyle: AutoStyle; // similar autos averaged into one rounded path, or every path as drawn
+  autoStyle: AutoStyle; // autos grouped into straightened routines and cycles averaged ("averaged"), or every path as drawn
   measure: HeatMeasure; // the Team tab heatmap's first measure
   refreshMinutes: number; // reload the figures every this many minutes; 0 is never
   clock: Clock; // scout note and breakage times on the event's clock or this device's

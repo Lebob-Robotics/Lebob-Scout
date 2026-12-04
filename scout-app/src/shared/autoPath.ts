@@ -3,8 +3,8 @@ export type Stroke = [number, number][];
 export const PATH_MAX = 30;
 export const clamp100 = (v: number): number => Math.max(0, Math.min(100, Math.round(v * 100)));
 
-// Ramer-Douglas-Peucker
-function rdp(pts: Stroke, eps: number): Stroke {
+// Ramer-Douglas-Peucker: the fewest points that keep the line within `eps` of where it was. Both ends stay.
+export function rdp(pts: Stroke, eps: number): Stroke {
   if (pts.length < 3) return pts.slice();
   const [ax, ay] = pts[0], [bx, by] = pts[pts.length - 1], dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy) || 1;
   let im = 0, dm = -1;

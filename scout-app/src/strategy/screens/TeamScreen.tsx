@@ -9,7 +9,7 @@ import {
   type Measure, type Side,
 } from "../logic";
 import { Dropdown } from "../../shared/components/Dropdown";
-import { AutoPaths, Card, HeatField, PtsFig, RangeBar, RatingChart, Switch, TeamName, Tiles, Waiting } from "../parts";
+import { AutoPaths, AutoRoutines, Card, HeatField, PtsFig, RangeBar, RatingChart, Switch, TeamName, Tiles, Waiting } from "../parts";
 import { CyclesCard } from "../CyclesCard";
 import { PitPhotoList } from "../../shared/components/PitPhotos";
 import type { HeatField as FieldView } from "../settings";
@@ -130,9 +130,15 @@ export function TeamScreen({ ctx, team, onTeam }: { ctx: Ctx; team: number; onTe
             </>}
           </Card>
 
-          <Card title="Auto paths">
+          <Card title="Auto paths" control={!!profile?.autoPaths.length && (
+            <Switch label="Auto paths" value={ctx.settings.autoStyle} options={[["averaged", "Routines"], ["drawn", "As drawn"]]} onChange={(v) => ctx.changeSettings({ autoStyle: v })} />
+          )}>
             {scouted(() => (!profile?.autoPaths.length && !profile?.starts.length ? <p>No auto paths drawn yet.</p>
-              : <AutoPaths paths={profile.autoPaths} starts={profile.starts} averaged={ctx.settings.autoStyle === "averaged"} title={`${team} · Auto paths`} />))}
+              : ctx.settings.autoStyle === "averaged" && profile.autoPaths.length ? <>
+                <AutoRoutines paths={profile.autoPaths} starts={profile.starts} title={`${team} · Auto paths`} />
+                <p className="caption">Autos that drove the same route are one routine, most-used first: its runs averaged, then straightened. A shaded square is where it shot from, with the pieces per run.</p>
+              </>
+                : <AutoPaths paths={profile.autoPaths} starts={profile.starts} title={`${team} · Auto paths`} />))}
           </Card>
 
           <CyclesCard ctx={ctx} team={team} />

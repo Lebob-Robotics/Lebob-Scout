@@ -679,6 +679,15 @@ button.team-link:hover b, button.team-link:focus-visible b { color: var(--accent
 .path-overlay polyline { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; opacity: .9; }
 .path-overlay circle { fill: currentColor; }
 .path-overlay circle.pstart { stroke: var(--bg); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+/* The Auto paths card's routines: small fields side by side, each with its matches under it. A routine's shooting
+   squares are shaded as the heatmaps shade, with the pieces per run on them. */
+.routines { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: .75rem; align-items: start; min-width: 0; }
+.routines .heat.small { max-width: 16rem; }
+.routine-cap { margin: 0; font: 500 .8125rem/1.3 var(--font-sans); color: var(--fg-dark); }
+.path-overlay.routine { color: #fde68a; }
+.path-overlay .rshot { fill: var(--shoot); }
+.path-overlay .rshot-n { fill: #fff; stroke: #1a1b1e; stroke-width: 1.6; paint-order: stroke; font: 700 7px var(--font-sans); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.heat.full .routine-cap { text-align: center; }
 .path-legend { display: flex; flex-wrap: wrap; gap: .25rem 1rem; padding: 0; list-style: none; font: 500 .8125rem var(--font-sans); color: var(--fg-dark); }
 .path-legend li { display: inline-flex; align-items: center; gap: .4rem; }
 .swatch { width: 14px; height: 4px; border-radius: 2px; }

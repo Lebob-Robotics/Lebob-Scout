@@ -1,6 +1,7 @@
-// A team's autos for the Auto paths card: as drawn, or all averaged into one rounded path.
+// A team's autos for the Auto paths card: grouped into routines (each one's runs averaged, then straightened), or
+// every path as drawn.
 // Points are the scout app's: 0 to 100 across the grid area, red's wall on the left, as stored (see autoPath.ts).
-import { splitPath } from "../shared/autoPath";
+import { rdp, splitPath } from "../shared/autoPath";
 import { CURRENT_FIELD_KEY, FIELDS, flipSquare, isSquare, squareName } from "../shared/field";
 
 export type Pt = [number, number];
@@ -9,11 +10,16 @@ export type AutoPath = { label: string; alliance: string; points: string; shots?
 // One auto, or several merged: `labels` names its matches; `lines` are drive paths, `dots` the spots a scout marked.
 export type Auto = { labels: string[]; alliance: "red" | "blue"; lines: Pt[][]; dots: Pt[]; shots: Shot[] };
 
-// (Kept for reference and its test; no longer used to group autos.) Two autos are the same routine when their resampled points are this far apart on average, or less (0 to 100
-// units; a grid square is 16.7). Tuned on the dev data: the same route run twice sits about 2 apart, a different
-// start or route 20 or more.
+// Two autos are the same routine when their resampled points are this far apart on average, or less (0 to 100
+// units; a grid square is 16.7, so about half a square). Tuned on the dev data: the same route run twice sits about 2
+// apart, a different start or route 20 or more.
 export const SAME_AUTO = 8;
-// Light colours that read on the dark field picture: one per auto, cycle route or line.
+// Straightening: a point this far or less off the straight line between its neighbours is dropped, so a wobbly drawn
+// line becomes a few straight legs (about a third of a grid square).
+export const STRAIGHTEN = 5;
+// Each corner between two legs is cut back this far along both and rounded, or half a leg when the leg is short.
+export const CORNER = 3;
+// Light colours that read on the dark field picture: one per auto as drawn, cycle route or line.
 export const PATH_COLOURS = ["#fde68a", "#a5f3fc", "#f9a8d4", "#bbf7d0", "#c4b5fd", "#fed7aa", "#e5e7eb"];
 export const RESAMPLE = 24;
 
@@ -79,28 +85,64 @@ export function chaikin(pts: Pt[], rounds = 2): Pt[] {
 
 const r1 = (x: number) => Math.round(x * 10) / 10;
 
-// Every auto averaged into one (the "Averaged" setting). Each drawn path is joined into one line, turned into red's
-// frame if blue, resampled and averaged point by point into one rounded path; each square's shots are averaged over
-// all the autos, including ones scouted with no line. It is drawn on the side most of the autos ran on. A single auto
-// is left as drawn.
-export function averagedAutos(paths: AutoPath[], n = RESAMPLE): Auto[] {
-  const drawn = asDrawn(paths);
-  if (drawn.length < 2) return drawn;
-  const lines = drawn
-    .map((a) => ({ a, joined: a.lines.flat() }))
-    .filter(({ joined }) => joined.length >= 2)
-    .map(({ a, joined }) => resample(a.alliance === "blue" ? joined.map(turn) : joined, n));
-  const blue = drawn.filter((a) => a.alliance === "blue").length > drawn.length / 2;
-  const total = new Map<string, number>();
-  drawn.forEach((a) => a.shots.forEach((s) => {
-    const sq = a.alliance === "blue" ? flipSquare(s.square, FIELD) : s.square;
-    total.set(sq, (total.get(sq) ?? 0) + s.count);
-  }));
-  const shots = [...total].sort(([a], [b]) => a.localeCompare(b))
-    .map(([sq, c]) => ({ square: blue ? flipSquare(sq, FIELD) : sq, count: r1(c / drawn.length) }));
-  const line = lines.length ? chaikin(averagePath(lines)).map((p) => (blue ? turn(p) : p)).map(([x, y]): Pt => [r1(x), r1(y)]) : [];
-  return [{ labels: drawn.map((a) => a.labels[0]), alliance: blue ? "blue" : "red", lines: line.length ? [line] : [], dots: [], shots }];
+// A path as straight legs: only the points where it turns by more than `eps` stay.
+export const straighten = (pts: Pt[], eps = STRAIGHTEN): Pt[] => rdp(pts, eps);
+
+// Each corner of a path of straight legs replaced by a short curve (a quadratic through the corner, `steps` pieces),
+// so the legs stay straight and the turns read as turns. The ends stay where they are.
+export function roundCorners(pts: Pt[], radius = CORNER, steps = 4): Pt[] {
+  if (pts.length < 3) return pts.slice();
+  const out: Pt[] = [pts[0]];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [a, b, c] = [pts[i - 1], pts[i], pts[i + 1]];
+    const la = dist(a, b), lc = dist(b, c), r = Math.min(radius, la / 2, lc / 2);
+    if (!(r > 0)) { out.push(b); continue; }
+    const p: Pt = [b[0] + ((a[0] - b[0]) / la) * r, b[1] + ((a[1] - b[1]) / la) * r];
+    const q: Pt = [b[0] + ((c[0] - b[0]) / lc) * r, b[1] + ((c[1] - b[1]) / lc) * r];
+    for (let k = 0; k <= steps; k++) {
+      const t = k / steps, u = 1 - t;
+      out.push([u * u * p[0] + 2 * u * t * b[0] + t * t * q[0], u * u * p[1] + 2 * u * t * b[1] + t * t * q[1]]);
+    }
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
 }
+
+// One routine: autos that drove the same route. `labels` names its matches (each once), `runs` is how many autos it
+// holds (two scouts in one match are two), `line` its runs averaged point by point and straightened (empty for autos
+// scouted with no line), `shots` each square's pieces per run.
+export type Routine = { labels: string[]; runs: number; line: Pt[]; shots: Shot[] };
+
+// A team's autos as routines, most-used first. Every auto is turned to the left-hand side first, its drawn lines
+// joined into one and resampled. An auto joins the routine whose average line is nearest, when that is within
+// SAME_AUTO; otherwise it starts a new one. Autos with shots but no line make one last routine with no line.
+export function routines(paths: AutoPath[], n = RESAMPLE): Routine[] {
+  type Group = { autos: Auto[]; lines: Pt[][] };
+  const groups: Group[] = [], bare: Auto[] = [];
+  asDrawn(paths).map(onOurSide).forEach((a) => {
+    const joined = a.lines.flat();
+    if (joined.length < 2) { if (a.shots.length) bare.push(a); return; }
+    const line = resample(joined, n);
+    let best: Group | null = null, near = Infinity;
+    groups.forEach((g) => { const d = meanDistance(line, averagePath(g.lines)); if (d < near) { near = d; best = g; } });
+    const home: Group = best && near <= SAME_AUTO ? best : (groups.push({ autos: [], lines: [] }), groups[groups.length - 1]);
+    home.autos.push(a);
+    home.lines.push(line);
+  });
+  const routine = (autos: Auto[], line: Pt[]): Routine => {
+    const total = new Map<string, number>();
+    autos.forEach((a) => a.shots.forEach((s) => total.set(s.square, (total.get(s.square) ?? 0) + s.count)));
+    return {
+      labels: [...new Set(autos.map((a) => a.labels[0]))], runs: autos.length, line: line.map(([x, y]): Pt => [r1(x), r1(y)]),
+      shots: [...total].sort(([a], [b]) => a.localeCompare(b)).map(([square, c]) => ({ square, count: r1(c / autos.length) })),
+    };
+  };
+  const out = groups.map((g) => routine(g.autos, roundCorners(straighten(averagePath(g.lines))))).sort((a, b) => b.runs - a.runs);
+  return bare.length ? [...out, routine(bare, [])] : out;
+}
+
+// A routine's caption: its matches, then how many of the team's autos it holds ("Q3, Q7, Q12: 3 of 5").
+export const routineCaption = (r: Routine, total: number) => `${r.labels.join(", ")}: ${r.runs} of ${total}`;
 
 // Where each auto's shots are marked: at the square's centre, autos sharing a square set side by side, each sized by
 // its count.
