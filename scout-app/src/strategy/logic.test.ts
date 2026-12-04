@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import {
-  bar, cardKey, keepShut, likely, overlapCells, pointsFigure, pointsTitle, popPlace, ratingRows, readShut, scaleMax, scoutMoreTiles,
+  bar, cardKey, cycleAccuracy, places, keepShut, likely, overlapCells, pointsFigure, pointsTitle, popPlace, ratingRows, readShut, scaleMax, scoutMoreTiles,
   teamCells, tipsPerMatch,
   buildMatchMaps, defaultMatch, favouriteWon, matchLabels, measureOf, nextOurs, nextSort, one, orderForecasts,
   foldHalf, isLower, mirrorSquare, pct, playedCount, rangeText, robotsOf, scoutTiles, scoutedMatchPoints, scoutingFirst, sideOf, sortRows, whole, winChance,
@@ -181,7 +181,10 @@ test("ratingRows joins OPR range, rank, points and breakages, and sorts by break
     (t) => (t === 1 ? { breakages: [{}] } : t === 3 ? { breakages: [{}, {}] } : undefined),
     (t) => (t === 1 ? { value: 9, low: 8, high: 10, official: false } : null),
   );
-  expect(rows[0]).toEqual({ teamNumber: 1, teamName: "A", opr: 50, low: 37.2, high: 62.8, rankNow: null, points: { value: 9, low: 8, high: 10, official: false }, breakages: 1 });
+  expect(rows[0]).toEqual({
+    teamNumber: 1, teamName: "A", opr: 50, low: 37.2, high: 62.8, rankNow: null, points: { value: 9, low: 8, high: 10, official: false }, breakages: 1,
+    cycleSeconds: null, cyclePlace: null, accuracy: null, accuracyPlace: null,
+  });
   expect([rows[1].low, rows[1].high, rows[1].rankNow, rows[1].breakages]).toEqual([30, 30, 1, 0]);
   expect(sortRows(rows, (r) => r.breakages, "desc").map((r) => r.teamNumber)).toEqual([3, 1, 2]);
 });
@@ -223,6 +226,24 @@ test("robotsOf gives each robot's points: scouted first, else the official share
   const official = (t: number) => (t === 1 ? 60 : t === 2 ? 30 : null);
   expect(robotsOf(fc(), scouted, official).map((r) => [r.team, r.side, r.points])).toEqual([[1, "red", off(60)], [2, "red", { value: 41.5, official: false }], [3, "blue", null], [4, "blue", null]]);
   expect(robotsOf(fc()).every((r) => r.points === null)).toBe(true);
+});
+
+test("ratingRows adds each scouted team's cycle time and accuracy with its place", () => {
+  const team = (teamNumber: number) => ({ teamNumber, teamName: "", opr: null, oprSe: null, hiveRating: null });
+  const cycles = new Map([[1, { seconds: 15.4, piecesPerCycle: 3 }], [2, { seconds: 11.5, piecesPerCycle: 3.5 }], [3, { piecesPerCycle: 5 }], [5, { seconds: 11.5 }]]);
+  const rows = ratingRows([1, 2, 3, 4, 5].map(team), [], () => undefined, () => null, (t) => cycles.get(t));
+  expect(rows.map((r) => [r.cycleSeconds, r.cyclePlace])).toEqual([[15.4, 3], [11.5, 1], [null, null], [null, null], [11.5, 1]]);
+  expect(rows.map((r) => [r.accuracy, r.accuracyPlace])).toEqual([[0.75, 3], [0.875, 2], [1, 1], [null, null], [null, null]]);
+  // Fastest first puts teams with no cycle time last, whichever way the column is sorted.
+  expect(sortRows(rows, (r) => r.cycleSeconds, "asc").map((r) => r.teamNumber)).toEqual([2, 5, 1, 3, 4]);
+  expect(sortRows(rows, (r) => r.accuracy, "desc").map((r) => r.teamNumber)).toEqual([3, 2, 1, 4, 5]);
+});
+
+test("places share a place for equal values and skip the next", () => {
+  expect(places([10, 20, 10, null, 30], "low")).toEqual([1, 3, 1, null, 4]);
+  expect(places([10, 20, 10, undefined, NaN], "high")).toEqual([2, 1, 2, null, null]);
+  expect(cycleAccuracy(2)).toBe(0.5);
+  expect(cycleAccuracy(undefined)).toBeNull();
 });
 
 test("ratingRows keeps a team with no OPR yet, with no range", () => {

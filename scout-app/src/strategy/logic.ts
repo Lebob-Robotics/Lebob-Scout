@@ -272,18 +272,40 @@ export function keepShut(title: string, shut: boolean, store: () => Store = () =
 export type OprRow = { teamNumber: number; teamName: string; opr: number | null; oprSe: number | null; hiveRating: number | null };
 
 // The Event tab's table: OPR with its likely range, points per match, real rank and breakages.
+// The most pieces a robot can hold, so the most one cycle can score: the scout app's largest shot count.
+export const FULL_LOAD = 4;
+// How much of a full load a team scores each cycle, 0 to 1. Scouts record pieces scored and never misses, so this is
+// as near to accuracy as the reports go: a miss lowers it, and so does shooting with fewer than a full load on board.
+export const cycleAccuracy = (piecesPerCycle: number | null | undefined) =>
+  (piecesPerCycle == null || !Number.isFinite(piecesPerCycle) ? null : Math.min(1, Math.max(0, piecesPerCycle / FULL_LOAD)));
+
+// Each value's place among the others, 1 the best. Equal values share a place and the next one skips (1, 1, 3);
+// a blank has no place.
+export function places(values: (number | null | undefined)[], best: "low" | "high"): (number | null)[] {
+  const have = values.filter((v): v is number => v != null && Number.isFinite(v));
+  return values.map((v) => (v == null || !Number.isFinite(v) ? null : 1 + have.filter((o) => (best === "low" ? o < v : o > v)).length));
+}
+
 export type RatingRow = {
   teamNumber: number; teamName: string; opr: number | null; low: number | null; high: number | null; rankNow: number | null; points: Figure | null; breakages: number;
+  // From our scouting at this event: seconds a teleop cycle and the share of a full load scored each cycle, each with
+  // its place among the event's scouted teams (1 the fastest, 1 the most accurate). Null for a team with no timed cycle.
+  cycleSeconds: number | null; cyclePlace: number | null; accuracy: number | null; accuracyPlace: number | null;
 };
 export function ratingRows(
   teams: OprRow[], projections: Projection[], profile: (team: number) => { breakages: unknown[] } | undefined, points: (team: number) => Figure | null,
+  cycles: (team: number) => { seconds?: number; piecesPerCycle?: number } | undefined = () => undefined,
 ): RatingRow[] {
   const rank = new Map(projections.map((p) => [p.teamNumber, p.rankNow]));
-  return teams.map((r) => {
+  const seconds = teams.map((r) => cycles(r.teamNumber)?.seconds ?? null);
+  const accuracy = teams.map((r) => cycleAccuracy(cycles(r.teamNumber)?.piecesPerCycle));
+  const cyclePlace = places(seconds, "low"), accuracyPlace = places(accuracy, "high");
+  return teams.map((r, i) => {
     const range = r.opr == null ? null : likely(r.opr, r.oprSe);
     return {
       teamNumber: r.teamNumber, teamName: r.teamName, opr: r.opr, low: range?.low ?? r.opr, high: range?.high ?? r.opr,
       rankNow: rank.get(r.teamNumber) ?? null, points: points(r.teamNumber), breakages: profile(r.teamNumber)?.breakages.length ?? 0,
+      cycleSeconds: seconds[i], cyclePlace: cyclePlace[i], accuracy: accuracy[i], accuracyPlace: accuracyPlace[i],
     };
   });
 }
