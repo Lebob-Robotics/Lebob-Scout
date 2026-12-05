@@ -24,7 +24,7 @@ test("assigned finds a robot's scout by team number, adds the double-up, and is 
   expect(assigned(roster, q(3), 23636)).toEqual(["Henry", "Choon Kai"]);
   expect(assigned(roster, q(27), 15144)).toEqual(["Chris"]);
   expect(assigned(roster, q(42), 37615)).toEqual(["Leo"]);
-  expect(assigned(roster, q(48), 26000)).toEqual(["Ethan", "Leo"]);
+  expect(assigned(roster, q(48), 26000)).toEqual(["Ethan"]);
   expect(assigned(roster, q(1), 99999)).toEqual([]);
   expect(assigned(roster, { matchType: "playoff", matchNumber: 1 }, 29550)).toEqual([]);
   expect(assigned(roster, { matchType: "qualification", matchNumber: 64 }, 29550)).toEqual([]);
@@ -54,6 +54,7 @@ test("from Q28 only the five Sunday scouts are on: Leo from Q35, and nobody is o
   const on = (n: number) => q(n).cells.flatMap((c) => assigned(roster, q(n), c.teamNumber));
   for (let n = 28; n <= 63; n++) on(n).forEach((s) => expect(sunday).toContain(s));
   for (let n = 28; n <= 34; n++) expect(on(n)).not.toContain("Leo");
+  for (let n = 28; n <= 63; n++) { expect(roster.matches[n].double).toBeUndefined(); expect(on(n)).toHaveLength(4); }
   expect(on(35)).toContain("Leo");
   sunday.forEach((s) => {
     let run = 0, longest = 0;
