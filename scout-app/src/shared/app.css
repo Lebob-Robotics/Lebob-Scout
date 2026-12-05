@@ -896,3 +896,29 @@ button.team-link:hover b, button.team-link:focus-visible b { color: var(--accent
 
 /* A newer version is deployed: a full-width button at the top, as on the old site. */
 .update-banner { position: fixed; left: 16px; right: 16px; top: 10px; z-index: 50; box-shadow: 0 4px 18px rgba(0, 0, 0, .5); }
+
+/* Partners tab (strategy/screens/PartnersScreen.tsx) */
+.partners-gate { display: grid; gap: .6rem; max-width: 26rem; }
+.partners-pwrow { display: flex; gap: .5rem; }
+.partners-pwrow input { flex: 1 1 auto; min-width: 0; }
+.partners-check { display: flex; align-items: center; gap: .5rem; color: var(--fg); }
+.partners-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem 1.25rem; }
+.partners-ctl { display: grid; gap: .4rem; align-content: start; min-width: 0; }
+.partners-lab { display: flex; justify-content: space-between; gap: .5rem; }
+.partners-lab output { font: 500 .875rem var(--font-mono); color: var(--accent-text); }
+.partners-ctl input[type=range] { width: 100%; accent-color: var(--accent); min-height: 32px; padding: 0; border: 0; background: none; }
+.partners-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.partners-presets button { min-height: 36px; padding: 0 .6rem; font-size: .8125rem; }
+.partners-presets button[aria-pressed=true] { border-color: var(--accent); }
+.partners-meter { display: inline-flex; align-items: center; gap: .5rem; }
+.partners-meter > span { display: inline-block; width: 70px; height: 7px; border-radius: 4px; background: var(--panel2); overflow: hidden; }
+.partners-meter i { display: block; height: 100%; background: var(--accent-text); }
+.partners-zones { display: inline-flex; width: 96px; height: 9px; border-radius: 5px; overflow: hidden; background: var(--panel2); vertical-align: middle; }
+.partners-zones i { display: block; height: 100%; }
+.partners-zones .zd { background: var(--bad, #e5484d); }
+.partners-zones .za { background: var(--warn); }
+.partners-zones .zw { background: var(--ok); }
+.partners-zones .zm { background: var(--muted); }
+.partners-pair { display: inline-flex; gap: .5rem; flex-wrap: wrap; }
+.partners-how { display: grid; gap: .35rem; padding-left: 1.1rem; margin: 0; max-width: 72ch; }
+.partners-h3 { font-size: 1rem; margin: 0 0 .4rem; }

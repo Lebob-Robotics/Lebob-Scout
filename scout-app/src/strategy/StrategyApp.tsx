@@ -6,7 +6,7 @@ import type { Earlier, StrategyApi } from "./api";
 import { readCarried } from "./carry";
 import { work, type Read } from "./work";
 import type { Four } from "./custom";
-import { keepShut, likely, matchLabels, pointsFigure, scaleMax } from "./logic";
+import { PUBLIC_PAGE, keepShut, likely, matchLabels, pointsFigure, scaleMax } from "./logic";
 import type { Figure, OprRow } from "./logic";
 import type { Start } from "./opr";
 import { officialShare, type Game, type Strength } from "./scouted";
@@ -16,12 +16,15 @@ import { AllianceScreen } from "./screens/AllianceScreen";
 import { EventScreen } from "./screens/EventScreen";
 import { MatchScreen } from "./screens/MatchScreen";
 import { MatchesScreen } from "./screens/MatchesScreen";
+import { PartnersScreen } from "./screens/PartnersScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { TeamScreen } from "./screens/TeamScreen";
 import type { Forecast, HistoryPoint, Projection, Rating, TeamCycles, TeamMap } from "./types";
 
-export type Tab = "event" | "team" | "match" | "schedule" | "alliance" | "settings";
-const TABS: [Tab, string][] = [["event", "Event"], ["team", "Team"], ["match", "Match"], ["schedule", "Schedule"], ["alliance", "Alliance"], ["settings", "Settings"]];
+export type Tab = "event" | "team" | "match" | "schedule" | "alliance" | "partners" | "settings";
+// Partners is on the public page only: its data file is served beside it on lebob.com.au, locked with the team password.
+const TABS: [Tab, string][] = [["event", "Event"], ["team", "Team"], ["match", "Match"], ["schedule", "Schedule"], ["alliance", "Alliance"],
+  ...(PUBLIC_PAGE ? [["partners", "Partners"]] as [Tab, string][] : []), ["settings", "Settings"]];
 
 // The strategy app keeps its own event, so picking one on a laptop never changes what a scout's phone shows.
 const EVENT_KEY = "lsa:strategy-event";
@@ -223,6 +226,7 @@ function EventView({ api, eventUuid, event, events, tab, go, tick, settings, onS
       {tab === "match" && <MatchScreen ctx={ctx} matchUuid={matchUuid} onMatch={setMatchUuid} custom={custom} onCustom={setCustom} />}
       {tab === "schedule" && <MatchesScreen ctx={ctx} />}
       {tab === "alliance" && <AllianceScreen ctx={ctx} />}
+      {tab === "partners" && <PartnersScreen ctx={ctx} />}
     </>
   );
 }
