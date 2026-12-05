@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildModel, simInput, unlock, unlockWithKey, zoneOf, type EncFile, type PMatch, type PartnersData } from "./model";
-import { allianceCount, simulate } from "./sim";
+import { allianceCount, overlap, simulate, type Locked } from "./sim";
 
 const match = (n: number, balls: number, extra: Partial<PMatch> = {}): PMatch => ({
   match: n, alliance: "red", auto: 0, tele: balls, volleys: 1, leave: 1, autoPark: 0, teleopPark: 1, brokeDown: false, start: "C6",
@@ -69,7 +69,7 @@ describe("partners simulation", () => {
   const D = data(teams, 1);
   D.schedule = [{ match: 1, red: [1, 2], blue: [3, 4], played: false }];
   const m = buildModel(D);
-  const run = (seed: number) => simulate(simInput(D, m, 40, { cong: 0, dfn: 0, noisy: false, N: 60, seed }));
+  const run = (seed: number) => simulate(simInput(D, m, 40, { cong: 0, dfn: 0, noisy: false, space: 0, N: 60, seed }));
 
   it("is repeatable for a seed", () => {
     expect(run(3)).toEqual(run(3));
@@ -84,5 +84,47 @@ describe("partners simulation", () => {
     }
     const p = (n: number) => out.partners[n].win / out.partners[n].possible;
     expect(p(24)).toBeGreaterThan(p(2));
+  });
+});
+
+describe("partners simulation with real alliances", () => {
+  const teams = Array.from({ length: 24 }, (_, i) => ({ team: i + 1, balls: [10 + i, 10 + i] }));
+  const D = data(teams, 1);
+  const m = buildModel(D);
+  const base = { cong: 0, dfn: 0, noisy: false, space: 0, N: 40, seed: 2 };
+  const run = (locked: Locked[], params = base) => simulate(simInput(D, m, 30, params, locked));
+
+  it("keeps an entered alliance and never pairs us with a team already taken", () => {
+    const out = run([{ seed: 1, captain: 24, pick: 23 }]);
+    expect(out.partners[23].possible).toBe(0);
+    expect(out.partners[24].possible).toBe(0);
+    expect(Object.keys(out.winners).every((k) => !k.includes("23") || k === "23+24")).toBe(true);
+  });
+
+  it("with us entered as a captain, ranks every free team as a pick", () => {
+    const out = run([{ seed: 1, captain: 24, pick: 23 }, { seed: 2, captain: 1, pick: null }]);
+    for (const p of [2, 10, 22]) expect(out.partners[p].possible).toBe(base.N);
+    expect(out.partners[22].win / out.partners[22].possible).toBeGreaterThan(out.partners[2].win / out.partners[2].possible);
+  });
+
+  it("with our alliance entered, has only our partner", () => {
+    const out = run([{ seed: 3, captain: 1, pick: 12 }]);
+    const paired = Object.entries(out.partners).filter(([, s]) => s.possible > 0).map(([p]) => +p);
+    expect(paired).toEqual([12]);
+  });
+
+  it("costs a partner who shares our squares, and not one who doesn't", () => {
+    const D2 = data(teams, 1);
+    // Team 20 shoots where we do (C1); team 21 shoots from E1.
+    D2.teams[20].matches.forEach((x) => { x.shots = { E1: x.tele }; });
+    const m2 = buildModel(D2);
+    expect(overlap(m2.T.get(1)!.space, m2.T.get(20)!.space)).toBe(1);
+    expect(overlap(m2.T.get(1)!.space, m2.T.get(21)!.space)).toBe(0);
+    const go = (space: number) => simulate(simInput(D2, m2, 30, { ...base, space, N: 60 }, [{ seed: 1, captain: 1, pick: null }]));
+    const rate = (o: ReturnType<typeof go>, p: number) => o.partners[p].win / o.partners[p].possible;
+    const off = go(0), on = go(0.5);
+    // Opponents that share squares are slowed too, so compare the two partners rather than each against itself.
+    expect(rate(on, 20)).toBeLessThan(rate(off, 20));
+    expect(rate(on, 21) - rate(on, 20)).toBeGreaterThan(rate(off, 21) - rate(off, 20));
   });
 });

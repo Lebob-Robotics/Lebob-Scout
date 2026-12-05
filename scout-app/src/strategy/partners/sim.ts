@@ -2,7 +2,10 @@
 // Team strength is scouted balls per match (see partners/model.ts); points per ball and the match-to-match spread come
 // from comparing our scouting with official scores.
 
-export type SimTeam = { balls: number; dead: number; swarm: number };
+// `space`: where the robot spends the match (squares it shoots and collects from), as shares adding to 1.
+export type SimTeam = { balls: number; dead: number; swarm: number; space: Record<string, number> };
+// A real alliance as selection happens: the captain once announced, the pick once made.
+export type Locked = { seed: number; captain: number | null; pick: number | null };
 export type SimRank = { rs: number | null; avgPts: number | null; played: number | null };
 export type SimParams = {
   // Balls each robot facing us loses to our congestion, in every match.
@@ -11,18 +14,25 @@ export type SimParams = {
   dfn: number;
   // Other captains take the best free robot 60% of the time, else the 2nd or 3rd best.
   noisy: boolean;
+  // Share of both partners' balls lost when their space overlaps completely (0 when they share none).
+  space: number;
   N: number; seed: number;
 };
 export type SimInput = {
   M: Record<number, SimTeam>; us: number; k: number; kTips: number; sd: number;
   rankings: Record<number, SimRank>; remaining: { red: number[]; blue: number[] }[]; params: SimParams;
+  locked: Locked[];
 };
 export type Opp = { met: number; won: number; p: number };
 export type PartnerStats = {
   possible: number; win: number; fin: number; seeds: Record<number, number>;
   opp: Record<string, Opp>; r1: Record<string, number>; finOpp: Record<string, number>;
 };
-export type SimResult = { N: number; nAll: number; ourSeeds: Record<number, number>; partners: Record<number, PartnerStats>; ms?: number };
+// `winners` and `finalists`: how often each alliance ("a+b") won or reached the final, with us left to the captains.
+export type SimResult = {
+  N: number; nAll: number; ourSeeds: Record<number, number>; partners: Record<number, PartnerStats>;
+  winners: Record<string, number>; finalists: Record<string, number>; ms?: number;
+};
 
 type Src = number | ["W" | "L", string];
 const BRACKET8: [string, Src, Src][] = [["M1", 1, 8], ["M2", 4, 5], ["M3", 2, 7], ["M4", 3, 6], ["M5", ["L", "M1"], ["L", "M2"]], ["M6", ["L", "M3"], ["L", "M4"]],
@@ -38,17 +48,30 @@ export function rng(seed: number) {
 }
 const gauss = (r: () => number) => { let u = 0, v = 0; while (!u) u = r(); while (!v) v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
 const erf = (x: number) => { const t = 1 / (1 + 0.3275911 * Math.abs(x)); const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x); return x >= 0 ? y : -y; };
+// Shares of two robots' time spent on the same squares, 0 to 1.
+export const overlap = (a: Record<string, number>, b: Record<string, number>) =>
+  Object.entries(a).reduce((s, [sq, v]) => s + Math.min(v, b[sq] ?? 0), 0);
+
 export const allianceCount = (n: number) => (n <= 10 ? 2 : n <= 20 ? 4 : n <= 40 ? 6 : 8);
 
 export function simulate(inp: SimInput): SimResult {
-  const { M, us, k, kTips, sd, rankings, remaining, params } = inp;
-  const { cong, dfn, noisy, N, seed } = params;
+  const { M, us, k, kTips, sd, rankings, remaining, params, locked } = inp;
+  const { cong, dfn, noisy, N, seed, space } = params;
   const teams = Object.keys(M).map(Number);
   const r = rng(seed || 1);
   const nAll = allianceCount(teams.length);
   const br = nAll === 2 ? BRACKET2 : nAll === 4 ? BRACKET4 : BRACKET8;
   const facing = (al: number[], opp: number[]) => opp.includes(us) && !al.includes(us);
+  const ovCache = new Map<string, number>();
+  const shared = (al: number[]) => {
+    if (al.length < 2 || !space) return 0;
+    const key = al.join();
+    let o = ovCache.get(key);
+    if (o === undefined) { o = M[al[0]] && M[al[1]] ? overlap(M[al[0]].space, M[al[1]].space) : 0; ovCache.set(key, o); }
+    return o;
+  };
   const ballsAdj = (t: number, b: number, al: number[], opp: number[], playoff: boolean) => {
+    b *= 1 - space * shared(al);
     if (facing(al, opp)) b = Math.max(0, b - cong);
     if (playoff) b -= dfn * M[t].dead * b;
     return b;
@@ -78,10 +101,16 @@ export function simulate(inp: SimInput): SimResult {
     const per = (x: Record<number, number>, t: number) => x[t] / Math.max(1, n[t]);
     return teams.slice().sort((a, b) => (per(rp, b) - per(rp, a)) || (per(pts, b) - per(pts, a)));
   };
+  const lockBySeed = new Map(locked.filter((l) => l.seed >= 1 && l.seed <= nAll && l.captain != null).map((l) => [l.seed, l]));
+  const lockedTeams = new Set([...lockBySeed.values()].flatMap((l) => [l.captain, l.pick]).filter((t): t is number => t != null));
   const select = (order: number[], forced: Record<number, number>) => {
-    const pool = order.slice(), als: number[][] = [];
-    while (als.length < nAll && pool.length) {
-      const cap = pool.shift()!;
+    const pool = order.filter((t) => !lockedTeams.has(t)), als: number[][] = [];
+    while (als.length < nAll && (pool.length || lockBySeed.has(als.length + 1))) {
+      const L = lockBySeed.get(als.length + 1);
+      if (L?.captain != null && L.pick != null) { als.push([L.captain, L.pick].sort((a, b) => a - b)); continue; }
+      // A pick is only entered once its captain is, so a lock is the captain alone or both.
+      const cap = L?.captain ?? pool.shift();
+      if (cap == null) break;
       let pick: number;
       if (forced[cap] && pool.includes(forced[cap])) pick = forced[cap];
       else {
@@ -117,17 +146,29 @@ export function simulate(inp: SimInput): SimResult {
   const partners: Record<number, PartnerStats> = {};
   for (const p of teams) if (p !== us) partners[p] = { possible: 0, win: 0, fin: 0, seeds: {}, opp: {}, r1: {}, finOpp: {} };
   const ourSeeds: Record<number, number> = {};
+  const winners: Record<string, number> = {}, finalists: Record<string, number> = {};
   const reps = 8;
+  // A team already in a full real alliance can't join ours, and a full alliance of ours has only its own partner.
+  const fullWith = new Map<number, number>();
+  for (const l of lockBySeed.values()) if (l.captain != null && l.pick != null) { fullWith.set(l.captain, l.pick); fullWith.set(l.pick, l.captain); }
+  const canPair = (p: number) => (fullWith.has(us) ? fullWith.get(us) === p : !fullWith.has(p));
   for (let s = 0; s < N; s++) {
     const order = seeding();
     const pos: Record<number, number> = {};
     order.forEach((t, i) => { pos[t] = i + 1; });
     ourSeeds[pos[us]] = (ourSeeds[pos[us]] ?? 0) + 1;
+    const base = select(order, {});
+    for (let b = 0; b < reps; b++) {
+      const [w, l] = bracket(base, -1, []);
+      if (w != null) { const key = base[w].join("+"); winners[key] = (winners[key] ?? 0) + 1 / reps; finalists[key] = (finalists[key] ?? 0) + 1 / reps; }
+      if (l != null) { const key = base[l].join("+"); finalists[key] = (finalists[key] ?? 0) + 1 / reps; }
+    }
     for (const p in partners) {
       const pn = +p;
-      const [cap, other] = pos[us] < pos[pn] ? [us, pn] : [pn, us];
-      if (pos[cap] > nAll) continue;
-      const als = select(order, { [cap]: other });
+      if (!canPair(pn)) continue;
+      // With no real alliances yet, a pair can only form if one of us is a captain.
+      if (!lockBySeed.size && Math.min(pos[us], pos[pn]) > nAll) continue;
+      const als = select(order, { [us]: pn, [pn]: us });
       const idx = als.findIndex((a) => a.includes(us) && a.includes(pn));
       if (idx < 0) continue;
       const st = partners[pn];
@@ -150,5 +191,5 @@ export function simulate(inp: SimInput): SimResult {
       }
     }
   }
-  return { N, nAll, ourSeeds, partners };
+  return { N, nAll, ourSeeds, partners, winners, finalists };
 }

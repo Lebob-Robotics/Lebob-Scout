@@ -1,7 +1,7 @@
 // The Partners tab's data: a file of our scouting at one event (balls scored, where from, parking), encrypted with the
 // team password because the public page is public. Built by scoutingAIP's tools/alliances_data.py and
 // tools/alliances_encrypt.mjs. Decrypted in the browser with WebCrypto; the password never leaves the page.
-import type { SimInput, SimParams } from "./sim";
+import type { Locked, SimInput, SimParams } from "./sim";
 
 export type PMatch = {
   match: number; alliance: "red" | "blue"; auto: number; tele: number; volleys: number;
@@ -51,6 +51,8 @@ export const zoneOf = (sq: string): Zone => ("16".includes(sq.slice(1)) ? (({ C:
 export type PModelTeam = PTeam & {
   n: number; ballsRaw: number | null; best: number | null; auto: number | null; tele: number | null; volleys: number | null;
   zone: Record<Zone, number>; swarm: number; park: number | null; broke: number;
+  // Where it spends the match: squares it shoots and collects from, as shares adding to 1.
+  space: Record<string, number>;
   // Balls per match pulled towards the field average by how few matches were scouted.
   balls: number; pts: number;
 };
@@ -66,15 +68,21 @@ export function buildModel(D: PartnersData): PModel {
     const ms = t.matches;
     const balls = ms.map((m) => m.auto + m.tele);
     const zones: Record<Zone, number> = { dead: 0, angled: 0, wide: 0, mid: 0 };
-    for (const m of ms) for (const [sq, n] of Object.entries(m.shots)) zones[zoneOf(sq)] += n;
+    const used: Record<string, number> = {};
+    for (const m of ms) {
+      for (const [sq, n] of Object.entries(m.shots)) { zones[zoneOf(sq)] += n; used[sq] = (used[sq] ?? 0) + n; }
+      for (const [sq, n] of Object.entries(m.intakes)) used[sq] = (used[sq] ?? 0) + n;
+    }
     const zt = Object.values(zones).reduce((a, b) => a + b, 0) || 1;
+    const ut = Object.values(used).reduce((a, b) => a + b, 0);
+    const space = ut ? Object.fromEntries(Object.entries(used).map(([sq, n]) => [sq, n / ut])) : {};
     T.set(t.team, {
       ...t, n: ms.length, ballsRaw: avg(balls), best: balls.length ? Math.max(...balls) : null,
       auto: avg(ms.map((m) => m.auto)), tele: avg(ms.map((m) => m.tele)), volleys: avg(ms.map((m) => m.volleys)),
       zone: { dead: zones.dead / zt, angled: zones.angled / zt, wide: zones.wide / zt, mid: zones.mid / zt },
       // SWARM points: 3 for leaving, 5 for each park, as scouted; an unscouted robot gets an average 8.
       swarm: ms.length ? 3 * (avgOf(ms.map((m) => m.leave)) ?? 0) + 5 * (avgOf(ms.map((m) => m.autoPark)) ?? 0) + 5 * (avgOf(ms.map((m) => m.teleopPark)) ?? 0) : 8,
-      park: avgOf(ms.map((m) => m.teleopPark)), broke: ms.filter((m) => m.brokeDown).length,
+      park: avgOf(ms.map((m) => m.teleopPark)), broke: ms.filter((m) => m.brokeDown).length, space,
       balls: 0, pts: 0,
     });
   }
@@ -94,13 +102,13 @@ export function buildModel(D: PartnersData): PModel {
   };
 }
 
-export function simInput(D: PartnersData, model: PModel, usBalls: number, params: SimParams): SimInput {
+export function simInput(D: PartnersData, model: PModel, usBalls: number, params: SimParams, locked: Locked[] = []): SimInput {
   const M: SimInput["M"] = {};
-  for (const [n, t] of model.T) M[n] = { balls: n === D.us ? usBalls : t.balls, dead: t.zone.dead, swarm: t.swarm };
+  for (const [n, t] of model.T) M[n] = { balls: n === D.us ? usBalls : t.balls, dead: t.zone.dead, swarm: t.swarm, space: t.space };
   const rankings: SimInput["rankings"] = {};
   for (const t of D.teams) rankings[t.team] = { rs: t.rs, avgPts: t.avgPts, played: t.played };
   return { M, us: D.us, k: D.calibration.pointsPerBall, kTips: D.calibration.tipsPerBall, sd: D.spread.within, rankings,
-    remaining: D.schedule.filter((m) => !m.played).map((m) => ({ red: m.red, blue: m.blue })), params };
+    remaining: D.schedule.filter((m) => !m.played).map((m) => ({ red: m.red, blue: m.blue })), params, locked };
 }
 
 // Autos we have written for one partner (Lebob-BioBuzz-sydney, auto/).

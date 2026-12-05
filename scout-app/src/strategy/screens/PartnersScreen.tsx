@@ -3,7 +3,7 @@ import type { Ctx } from "../StrategyApp";
 import { Dropdown } from "../../shared/components/Dropdown";
 import { Card, SortTable, TeamName, Tiles, type Col } from "../parts";
 import { PARTNER_AUTOS, buildModel, simInput, unlock, unlockWithKey, type EncFile, type PModel, type PModelTeam, type PartnersData, type Zone } from "../partners/model";
-import type { SimParams, SimResult } from "../partners/sim";
+import { allianceCount, overlap, type Locked, type SimParams, type SimResult } from "../partners/sim";
 
 // Who to partner with: our scouting at the event, played out many times (the rest of the qualifications, alliance
 // selection and the playoffs) for every partner, under assumptions the drive team sets. Password-locked: the file is
@@ -85,16 +85,29 @@ function Gate({ onOpen }: { onOpen(d: PartnersData): void }) {
   );
 }
 
-type Row = { team: PModelTeam; pWin: number; pFin: number; pCan: number; finOpp?: string; alliancePts: number };
+type Row = { team: PModelTeam; pWin: number; pFin: number; pCan: number; finOpp?: string; shared: number };
+
+// Real alliances as entered during selection, kept on this device per event.
+const locksKey = (code: string) => `lsa:partners-locks:${code}`;
+const readLocks = (code: string): Locked[] => {
+  try { const v = JSON.parse(localStorage.getItem(locksKey(code)) ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; }
+};
 
 function Planner({ ctx, D, onLock }: { ctx: Ctx; D: PartnersData; onLock(): void }) {
   const model = useMemo(() => buildModel(D), [D]);
   const us = model.T.get(D.us)!;
+  const nAll = allianceCount(D.teams.length);
   const measured = us.suppression ? Math.max(0, -us.suppression.mean) : 0;
   const [usBalls, setUsBalls] = useState(() => +model.presets.best.toFixed(1));
-  const [params, setParams] = useState<SimParams>({ cong: +measured.toFixed(1), dfn: 0, noisy: true, N: 300, seed: 7 });
+  const [params, setParams] = useState<SimParams>({ cong: +measured.toFixed(1), dfn: 0, noisy: true, space: 0, N: 300, seed: 7 });
+  const [locks, setLocksState] = useState<Locked[]>(() => readLocks(D.event.code));
+  const setLocks = (next: Locked[]) => {
+    const kept = next.filter((l) => l.captain != null);
+    setLocksState(kept);
+    try { localStorage.setItem(locksKey(D.event.code), JSON.stringify(kept)); } catch { /* this page load only */ }
+  };
   // Each result is kept with the inputs it was run on, so a figure on screen is never mistaken for the new inputs'.
-  const want = JSON.stringify([usBalls, params]);
+  const want = JSON.stringify([usBalls, params, locks]);
   const [result, setResult] = useState<{ key: string; sim?: SimResult; failed?: string } | null>(null);
   const sim = result?.sim ?? null;
   const running = result?.key !== want;
@@ -103,23 +116,27 @@ function Planner({ ctx, D, onLock }: { ctx: Ctx; D: PartnersData; onLock(): void
   const withRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const key = JSON.stringify([usBalls, params]);
+    const key = JSON.stringify([usBalls, params, locks]);
     const worker = new Worker(new URL("../partners/simWorker.ts", import.meta.url), { type: "module" });
-    const timer = setTimeout(() => worker.postMessage(simInput(D, model, usBalls, params)), 250);
+    const timer = setTimeout(() => worker.postMessage(simInput(D, model, usBalls, params, locks)), 250);
     worker.onmessage = (e: MessageEvent<SimResult>) => setResult({ key, sim: e.data });
     worker.onerror = (e) => setResult((r) => ({ key, sim: r?.sim, failed: e.message || "The simulation failed." }));
     return () => { clearTimeout(timer); worker.terminate(); };
-  }, [D, model, usBalls, params]);
+  }, [D, model, usBalls, params, locks]);
 
-  const ourPts = usBalls * model.k + us.swarm;
+  const ours = locks.find((l) => l.captain === D.us || l.pick === D.us);
+  const ourPartner = ours ? (ours.captain === D.us ? ours.pick : ours.captain) : null;
+  const choosing = ours?.captain === D.us && ours.pick == null;
+  const title = ourPartner != null ? "Our alliance" : choosing ? `Who we should pick (seed ${ours!.seed})` : "Who to partner with";
+
   const rows: Row[] = sim ? Object.entries(sim.partners).flatMap(([p, s]) => {
     const team = model.T.get(+p);
-    if (!team || s.possible < sim.N * 0.03) return [];
-    return [{ team, pWin: s.win / s.possible, pFin: s.fin / s.possible, pCan: s.possible / sim.N, finOpp: topKey(s.finOpp), alliancePts: ourPts + team.pts }];
+    if (!team || !s.possible || s.possible < sim.N * 0.03) return [];
+    return [{ team, pWin: s.win / s.possible, pFin: s.fin / s.possible, pCan: s.possible / sim.N, finOpp: topKey(s.finOpp), shared: overlap(us.space, team.space) }];
   }) : [];
   rows.sort((a, b) => b.pWin - a.pWin);
   const best = rows[0];
-  const shown = partner ?? best?.team.team ?? null;
+  const shown = partner ?? ourPartner ?? best?.team.team ?? null;
   const seeds = sim?.ourSeeds ?? {};
   const share = (k: number) => (sim ? Object.entries(seeds).reduce((a, [s, c]) => a + (+s <= k ? c : 0), 0) / sim.N : null);
   const median = (() => { if (!sim) return null; let acc = 0; for (const s of Object.keys(seeds).map(Number).sort((a, b) => a - b)) { acc += seeds[s]; if (acc >= sim.N / 2) return s; } return null; })();
@@ -129,14 +146,22 @@ function Planner({ ctx, D, onLock }: { ctx: Ctx; D: PartnersData; onLock(): void
   const pick = (n: number) => { setPartner(n); withRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); };
 
   const cols: Col<Row>[] = [
-    { key: "team", label: "Partner", value: (r) => r.team.team, natural: "asc", show: (r) => <>{team(r.team.team)}{PARTNER_AUTOS[r.team.team] && <span className="tag">our auto</span>}</> },
-    { key: "win", label: "Win if paired", num: true, value: (r) => r.pWin, show: (r) => <Meter v={r.pWin} />, title: "Our chance to win the event when this alliance forms" },
+    { key: "team", label: choosing ? "Pick" : "Partner", value: (r) => r.team.team, natural: "asc", show: (r) => <>{team(r.team.team)}{PARTNER_AUTOS[r.team.team] && <span className="tag">our auto</span>}</> },
+    { key: "win", label: choosing ? "We win" : "Win if paired", num: true, value: (r) => r.pWin, show: (r) => <Meter v={r.pWin} />, title: "Our chance to win the event when this alliance forms" },
     { key: "fin", label: "Final", num: true, value: (r) => r.pFin, show: (r) => pc(r.pFin), title: "Our chance to reach the final when this alliance forms" },
-    { key: "can", label: "Can pair", num: true, value: (r) => r.pCan, show: (r) => pc(r.pCan), title: "How often both teams are still free when one of us picks. It does not mean they would pick us" },
-    { key: "balls", label: "Balls / match", num: true, value: (r) => r.team.ballsRaw, show: (r) => <>{f1(r.team.ballsRaw)}{r.team.n < 2 && <small className="place"> {r.team.n} scouted</small>}</> },
+    ...(choosing || ourPartner != null ? [] : [{ key: "can", label: "Can pair", num: true, value: (r: Row) => r.pCan, show: (r: Row) => pc(r.pCan), title: "How often both teams are still free when one of us picks. It does not mean they would pick us" }]),
+    { key: "pts", label: "Their pts", num: true, value: (r) => r.team.pts, show: (r) => <>{f0(r.team.pts)}{r.team.n < 2 && <small className="place"> {r.team.n} scouted</small>}</>, title: "Points a match they add: scouted balls times points per ball, plus parking" },
+    { key: "shared", label: "Space shared", num: true, natural: "asc", value: (r) => r.shared, show: (r) => pc(r.shared), title: "How much of the field they use is also where we shoot and collect (0% none, 100% the same squares). Lower leaves us room" },
     { key: "zone", label: "Where they shoot", value: (r) => r.team.zone.dead, natural: "asc", show: (r) => <Zones z={r.team.zone} />, title: "Share of balls scored dead-on (red), angled (amber), wide (green) and from mid-field (grey). Dead-on shooters are easy to defend" },
-    { key: "pts", label: "Alliance pts", num: true, value: (r) => r.alliancePts, show: (r) => f0(r.alliancePts), title: "Expected points a match for us and them" },
     { key: "opp", label: "Likeliest final opponent", value: (r) => r.finOpp ?? "", show: (r) => pair(r.finOpp) },
+  ];
+
+  const winRows = sim ? Object.entries(sim.finalists).map(([key, fin]) => ({ key, win: (sim.winners[key] ?? 0) / sim.N, fin: fin / sim.N }))
+    .sort((a, b) => b.win - a.win).slice(0, nAll) : [];
+  const winCols: Col<(typeof winRows)[number]>[] = [
+    { key: "al", label: "Alliance", value: (w) => w.key, show: (w) => <>{pair(w.key)}{w.key.split("+").map(Number).includes(D.us) && <span className="tag">us</span>}</> },
+    { key: "win", label: "Wins", num: true, value: (w) => w.win, show: (w) => <Meter v={w.win} /> },
+    { key: "fin", label: "Final", num: true, value: (w) => w.fin, show: (w) => pc(w.fin) },
   ];
 
   const set = (patch: Partial<SimParams>) => setParams((p) => ({ ...p, ...patch }));
@@ -152,6 +177,8 @@ function Planner({ ctx, D, onLock }: { ctx: Ctx; D: PartnersData; onLock(): void
             hint="Fewer balls for each robot facing us, in every match." />
           <Slider id="p-dfn" label="Playoff defence on dead-on shooters" value={params.dfn} min={0} max={0.6} step={0.05} show={pc(params.dfn)} onChange={(v) => set({ dfn: v })}
             hint="Share of a robot's dead-on balls lost to defence in the playoffs. Robots that shoot from angles lose less." />
+          <Slider id="p-space" label="Partners in each other's way" value={params.space} min={0} max={0.5} step={0.05} show={pc(params.space)} onChange={(v) => set({ space: v })}
+            hint="Share of both partners' balls lost if they use exactly the same squares; less as they share less. Our scouting so far shows no clear loss (36 alliances), so it starts at 0." />
           <div className="partners-ctl">
             <span className="label">How other captains pick</span>
             <div className="seg" role="group" aria-label="How other captains pick">
@@ -167,22 +194,35 @@ function Planner({ ctx, D, onLock }: { ctx: Ctx; D: PartnersData; onLock(): void
         <p className="caption keep" role="status">{running ? "Simulating…" : failed ? failed : sim ? `${sim.N} events simulated in ${sim.ms} ms.` : ""}</p>
       </Card>
 
+      <Selection model={model} us={D.us} nAll={nAll} locks={locks} onLocks={setLocks} />
+
       {sim && (
-        <Card title="Who to partner with">
-          <Tiles tiles={[
-            ["best partner", best ? name(best.team.team) : "–"],
-            ["we win with them", best ? pc(best.pWin) : "–"],
-            ["our seed, median", median ?? "–"],
-            [`we captain (top ${sim.nAll})`, pc(share(sim.nAll))],
-          ]} />
-          <SortTable label="Partners" rows={rows} cols={cols} initial={{ key: "win", dir: "desc" }} rowKey={(r) => r.team.team} onRow={(r) => pick(r.team.team)} />
-          <p className="caption keep">Every number comes from our scouting at {D.event.name} ({D.observations} reports): balls scored, where from, and parking. Tap a row for that partner's matchups; tap a team to open it.</p>
+        <Card title={title}>
+          {ourPartner == null && (
+            <Tiles tiles={[
+              [choosing ? "best pick" : "best partner", best ? name(best.team.team) : "–"],
+              ["we win with them", best ? pc(best.pWin) : "–"],
+              ...(choosing ? [] : [["our seed, median", median ?? "–"], [`we captain (top ${sim.nAll})`, pc(share(sim.nAll))]] as [string, ReactNode][]),
+            ]} />
+          )}
+          {rows.length ? <SortTable label="Partners" rows={rows} cols={cols} initial={{ key: "win", dir: "desc" }} rowKey={(r) => r.team.team} onRow={(r) => pick(r.team.team)} />
+            : <p>No partner left for us in these simulations.</p>}
+          <p className="caption keep">{choosing
+            ? "Every team still free, with the alliances entered above fixed and the rest picked as the captains likely will. Pick for the win chance; Their pts and Space shared show why."
+            : `From our scouting at ${D.event.name} (${D.observations} reports). Tap a row for that partner's matchups; tap a team to open it.`}</p>
         </Card>
       )}
 
       <div ref={withRef}>
-        {sim && shown != null && <WithPartner ctx={ctx} model={model} sim={sim} partner={shown} onPartner={setPartner} ourPts={ourPts} pair={pair} />}
+        {sim && shown != null && <WithPartner ctx={ctx} model={model} sim={sim} partner={shown} onPartner={setPartner} ourPts={usBalls * model.k + us.swarm} pair={pair} />}
       </div>
+
+      {sim && winRows.length > 0 && (
+        <Card title="Event winner">
+          <SortTable label="Event winner" rows={winRows} cols={winCols} initial={{ key: "win", dir: "desc" }} rowKey={(w) => w.key} />
+          <p className="caption keep">{locks.length ? "With the alliances entered fixed; the rest as captains likely pick, leaving us out unless we are entered." : "Before selection, leaving us out unless we are a captain."}</p>
+        </Card>
+      )}
 
       <Card title="How it works">
         <ul className="partners-how">
@@ -191,7 +231,8 @@ function Planner({ ctx, D, onLock }: { ctx: Ctx; D: PartnersData; onLock(): void
           <li>A robot varies by about {f1(D.spread.within)} balls from match to match, and each simulated match draws from that.</li>
           <li>Our own figure is the first slider. Our scouted average ({f1(us.ballsRaw)}) includes the match we broke down.</li>
           <li>Congestion: robots facing us scored {us.suppression ? f1(-us.suppression.mean) : "–"} fewer teleop balls than in their other matches ({us.suppression?.n ?? 0} samples, a small sample).</li>
-          <li>Each simulated event plays the remaining qualifications (win, SWARM and POLLINATOR ranking points), ranks the teams, lets captains pick, then plays the double-elimination playoffs with a best-of-3 final.</li>
+          <li>Space: where a robot shoots and collects, from the scouts' squares. Partners sharing squares scored no less together in our scouting so far, so the slider is a judgement call.</li>
+          <li>Each simulated event plays the remaining qualifications (win, SWARM and POLLINATOR ranking points), ranks the teams, lets captains pick, then plays the double-elimination playoffs with a best-of-3 final. Alliances entered under Alliance selection are kept as they are.</li>
           <li>Not modelled: friendships between teams, robots breaking in the playoffs, and declined picks.</li>
         </ul>
         <p className="caption keep">Data built {D.builtAt.slice(0, 16).replace("T", " ")} UTC.</p>
@@ -200,6 +241,43 @@ function Planner({ ctx, D, onLock }: { ctx: Ctx; D: PartnersData; onLock(): void
   );
 }
 
+// Enter the real alliances as selection happens: each seed's captain, then its pick.
+function Selection({ model, us, nAll, locks, onLocks }: { model: PModel; us: number; nAll: number; locks: Locked[]; onLocks(l: Locked[]): void }) {
+  const at = (seed: number) => locks.find((l) => l.seed === seed);
+  const used = (except: number | null) => new Set(locks.flatMap((l) => [l.captain, l.pick]).filter((t): t is number => t != null && t !== except));
+  const byRank = [...model.T.values()].sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99) || a.team - b.team);
+  const byBalls = [...model.T.values()].sort((a, b) => b.balls - a.balls);
+  const items = (list: PModelTeam[], current: number | null) => [{ value: "", label: "–" },
+    ...list.filter((t) => !used(current).has(t.team)).map((t) => ({ value: String(t.team), label: `${t.team} ${t.name}${t.rank ? ` · rank ${t.rank}` : ""}${t.team === us ? " (us)" : ""}` }))];
+  const change = (seed: number, patch: Partial<Locked>) => {
+    const cur = at(seed) ?? { seed, captain: null, pick: null };
+    const next = { ...cur, ...patch };
+    if (next.captain == null) next.pick = null;
+    onLocks([...locks.filter((l) => l.seed !== seed), next].sort((a, b) => a.seed - b.seed));
+  };
+  return (
+    <Card title="Alliance selection" control={locks.length ? <button type="button" onClick={() => onLocks([])}>Clear</button> : undefined}>
+      <p className="caption keep">Enter each captain and pick as they are announced. Everything below works from them at once: teams taken can't be picked, and seeds not entered yet are filled as captains likely pick.</p>
+      <div className="partners-sel">
+        {Array.from({ length: nAll }, (_, i) => i + 1).map((seed) => {
+          const l = at(seed);
+          const mine = l?.captain === us || l?.pick === us;
+          return (
+            <div key={seed} className={mine ? "partners-seed ours" : "partners-seed"}>
+              <span className="partners-seedno">{seed}</span>
+              <Dropdown label={`Seed ${seed} captain`} value={l?.captain != null ? String(l.captain) : ""} placeholder="Captain"
+                items={items(byRank, l?.captain ?? null)} onChange={(v) => change(seed, { captain: v ? +v : null })} />
+              {l?.captain != null
+                ? <Dropdown label={`Seed ${seed} pick`} value={l.pick != null ? String(l.pick) : ""} placeholder="Pick"
+                    items={items(byBalls, l.pick)} onChange={(v) => change(seed, { pick: v ? +v : null })} />
+                : <span className="caption">Pick after the captain</span>}
+            </div>
+          );
+        })}
+      </div>
+    </Card>
+  );
+}
 function WithPartner({ ctx, model, sim, partner, onPartner, ourPts, pair }: {
   ctx: Ctx; model: PModel; sim: SimResult; partner: number; onPartner(n: number): void; ourPts: number; pair(key?: string): ReactNode;
 }) {

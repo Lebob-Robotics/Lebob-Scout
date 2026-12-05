@@ -922,3 +922,7 @@ button.team-link:hover b, button.team-link:focus-visible b { color: var(--accent
 .partners-pair { display: inline-flex; gap: .5rem; flex-wrap: wrap; }
 .partners-how { display: grid; gap: .35rem; padding-left: 1.1rem; margin: 0; max-width: 72ch; }
 .partners-h3 { font-size: 1rem; margin: 0 0 .4rem; }
+.partners-sel { display: grid; grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr)); gap: .5rem .75rem; }
+.partners-seed { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr) minmax(0, 1fr); gap: .5rem; align-items: center; padding: .35rem .5rem; border-radius: var(--radius); background: var(--panel2); }
+.partners-seed.ours { box-shadow: inset 3px 0 0 var(--accent-text); }
+.partners-seedno { font: 500 .875rem var(--font-mono); color: var(--muted); text-align: center; }
