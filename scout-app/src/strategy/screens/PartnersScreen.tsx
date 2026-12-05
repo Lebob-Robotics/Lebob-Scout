@@ -128,6 +128,12 @@ function Planner({ ctx, D, onLock }: { ctx: Ctx; D: PartnersData; onLock(): void
   const ourPartner = ours ? (ours.captain === D.us ? ours.pick : ours.captain) : null;
   const choosing = ours?.captain === D.us && ours.pick == null;
   const title = ourPartner != null ? "Our alliance" : choosing ? `Who we should pick (seed ${ours!.seed})` : "Who to partner with";
+  // Captains entered but still choosing: we only join them if they pick us.
+  const openCaptains = new Set(locks.filter((l) => l.pick == null && l.captain !== D.us).map((l) => l.captain!));
+  // While a seed before ours is still to be entered, its captain may take a team first, so "Can pair" still matters.
+  const earlierOpen = choosing && Array.from({ length: ours!.seed - 1 }, (_, i) => i + 1).some((s) => !locks.some((l) => l.seed === s && l.pick != null));
+  const allFull = locks.filter((l) => l.pick != null).length >= nAll && !ours;
+  const takenTeams = new Set(locks.flatMap((l) => [l.captain, l.pick]).filter((t): t is number => t != null && t !== D.us && t !== ourPartner));
 
   const rows: Row[] = sim ? Object.entries(sim.partners).flatMap(([p, s]) => {
     const team = model.T.get(+p);
@@ -146,10 +152,10 @@ function Planner({ ctx, D, onLock }: { ctx: Ctx; D: PartnersData; onLock(): void
   const pick = (n: number) => { setPartner(n); withRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); };
 
   const cols: Col<Row>[] = [
-    { key: "team", label: choosing ? "Pick" : "Partner", value: (r) => r.team.team, natural: "asc", show: (r) => <>{team(r.team.team)}{PARTNER_AUTOS[r.team.team] && <span className="tag">our auto</span>}</> },
+    { key: "team", label: choosing ? "Pick" : "Partner", value: (r) => r.team.team, natural: "asc", show: (r) => <>{team(r.team.team)}{PARTNER_AUTOS[r.team.team] && <span className="tag">our auto</span>}{openCaptains.has(r.team.team) && <span className="tag" title="An entered captain still choosing: only if they pick us">captain, if they pick us</span>}</> },
     { key: "win", label: choosing ? "We win" : "Win if paired", num: true, value: (r) => r.pWin, show: (r) => <Meter v={r.pWin} />, title: "Our chance to win the event when this alliance forms" },
     { key: "fin", label: "Final", num: true, value: (r) => r.pFin, show: (r) => pc(r.pFin), title: "Our chance to reach the final when this alliance forms" },
-    ...(choosing || ourPartner != null ? [] : [{ key: "can", label: "Can pair", num: true, value: (r: Row) => r.pCan, show: (r: Row) => pc(r.pCan), title: "How often both teams are still free when one of us picks. It does not mean they would pick us" }]),
+    ...((choosing && !earlierOpen) || ourPartner != null ? [] : [{ key: "can", label: "Can pair", num: true, value: (r: Row) => r.pCan, show: (r: Row) => pc(r.pCan), title: choosing ? "How often they are still free when we pick: a captain before us may take them first" : "How often both teams are still free when one of us picks. It does not mean they would pick us" }]),
     { key: "pts", label: "Their pts", num: true, value: (r) => r.team.pts, show: (r) => <>{f0(r.team.pts)}{r.team.n < 2 && <small className="place"> {r.team.n} scouted</small>}</>, title: "Points a match they add: scouted balls times points per ball, plus parking" },
     { key: "shared", label: "Space shared", num: true, natural: "asc", value: (r) => r.shared, show: (r) => pc(r.shared), title: "How much of the field they use is also where we shoot and collect (0% none, 100% the same squares). Lower leaves us room" },
     { key: "zone", label: "Where they shoot", value: (r) => r.team.zone.dead, natural: "asc", show: (r) => <Zones z={r.team.zone} />, title: "Share of balls scored dead-on (red), angled (amber), wide (green) and from mid-field (grey). Dead-on shooters are easy to defend" },
@@ -206,15 +212,15 @@ function Planner({ ctx, D, onLock }: { ctx: Ctx; D: PartnersData; onLock(): void
             ]} />
           )}
           {rows.length ? <SortTable label="Partners" rows={rows} cols={cols} initial={{ key: "win", dir: "desc" }} rowKey={(r) => r.team.team} onRow={(r) => pick(r.team.team)} />
-            : <p>No partner left for us in these simulations.</p>}
+            : <p>{allFull ? "Every seed has its captain and pick, and we are not in an alliance." : "No partner left for us in these simulations."}</p>}
           <p className="caption keep">{choosing
-            ? "Every team still free, with the alliances entered above fixed and the rest picked as the captains likely will. Pick for the win chance; Their pts and Space shared show why."
+            ? `Every team still free, with the alliances entered above fixed and the rest picked as the captains likely will. Pick for the win chance; Their pts and Space shared show why.${earlierOpen ? " A seed before ours isn't entered yet, so Can pair shows how often a team is still there when we pick." : ""}`
             : `From our scouting at ${D.event.name} (${D.observations} reports). Tap a row for that partner's matchups; tap a team to open it.`}</p>
         </Card>
       )}
 
       <div ref={withRef}>
-        {sim && shown != null && <WithPartner ctx={ctx} model={model} sim={sim} partner={shown} onPartner={setPartner} ourPts={usBalls * model.k + us.swarm} pair={pair} />}
+        {sim && shown != null && <WithPartner ctx={ctx} model={model} sim={sim} partner={shown} onPartner={setPartner} ourPts={usBalls * model.k + us.swarm} pair={pair} taken={takenTeams.has(shown)} />}
       </div>
 
       {sim && winRows.length > 0 && (
@@ -278,8 +284,8 @@ function Selection({ model, us, nAll, locks, onLocks }: { model: PModel; us: num
     </Card>
   );
 }
-function WithPartner({ ctx, model, sim, partner, onPartner, ourPts, pair }: {
-  ctx: Ctx; model: PModel; sim: SimResult; partner: number; onPartner(n: number): void; ourPts: number; pair(key?: string): ReactNode;
+function WithPartner({ ctx, model, sim, partner, onPartner, ourPts, pair, taken }: {
+  ctx: Ctx; model: PModel; sim: SimResult; partner: number; onPartner(n: number): void; ourPts: number; pair(key?: string): ReactNode; taken: boolean;
 }) {
   const t = model.T.get(partner);
   const us = model.T.get(model.us)!;
@@ -303,7 +309,7 @@ function WithPartner({ ctx, model, sim, partner, onPartner, ourPts, pair }: {
   const overlap = t && us.matches.some((m) => m.start && t.matches.some((x) => x.start === m.start));
   return (
     <Card title="With a partner" keepControl control={<Dropdown label="Partner" value={String(partner)} onChange={(v) => onPartner(+v)} items={items} />}>
-      {!t ? <p>Unknown team.</p> : !s || !s.possible ? <p>In these simulations {t.name} and we never end up on one alliance: both are picked before either of us can pick.</p> : (
+      {!t ? <p>Unknown team.</p> : taken ? <p>{t.name} is already in an alliance entered under Alliance selection.</p> : !s || !s.possible ? <p>In these simulations {t.name} and we never end up on one alliance: both are picked before either of us can pick.</p> : (
         <>
           <Tiles tiles={[
             ["win the event", pc(s.win / s.possible)],
