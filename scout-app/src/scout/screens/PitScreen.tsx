@@ -3,8 +3,9 @@ import type { Api } from "../../shared/api";
 import { Choice, Text, TeamPicker, YesNo } from "../components/FormFields";
 import { NewPhoto, SavedPhoto } from "../../shared/components/PitPhotos";
 import {
-  ARCHETYPES, DRIVETRAINS, buildPit, emptyPitForm, formTeam, myPit, optionLabel, pitFormOf,
+  ARCHETYPES, DRIVETRAINS, buildPit, emptyPitForm, formTeam, myPit, optionLabel, pitFormOf, searchPits,
 } from "../../shared/pitBreakage";
+import { pitLines } from "../../shared/teamsView";
 import type { PitForm, PitReport } from "../../shared/pitBreakage";
 import { photoStore, shrinkImage } from "../../shared/photos";
 import { READ_LIMIT_MS, withTimeout } from "../../shared/sync";
@@ -38,6 +39,9 @@ export function PitScreen({ api, eventUuid, eventCode, waiting, refresh, initial
   const [error, setError] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The saved list: the team number being searched for, and the report opened to read.
+  const [search, setSearch] = useState("");
+  const [reading, setReading] = useState<string | null>(null);
   const lists = useEventLists(api, eventUuid, false);
   // Photos on the report: ids of those already in Foundry, and those still on the phone.
   const [kept, setKept] = useState<string[]>([]);
@@ -76,6 +80,7 @@ export function PitScreen({ api, eventUuid, eventCode, waiting, refresh, initial
   // This phone's waiting copies stand in for the server's, and show first.
   const waitingIds = new Set(waiting.map((p) => p.pitReportId));
   const all = [...waiting, ...(saved ?? []).filter((p) => !waitingIds.has(p.pitReportId))];
+  const found = searchPits(all, search);
   const twin = myPit(all, formTeam(form), scout, eventCode, editing?.pitReportId);
 
   const preview = (blob: Blob) => { const url = URL.createObjectURL(blob); urls.current.add(url); return url; };
@@ -231,17 +236,35 @@ export function PitScreen({ api, eventUuid, eventCode, waiting, refresh, initial
         ) : !all.length ? (
           <p>None yet for this event.</p>
         ) : (
-          <ul className="report-list">
-            {all.map((p) => (
-              <li key={p.pitReportId}>
-                <button type="button" className="report" aria-current={editing?.pitReportId === p.pitReportId || undefined} onClick={() => startEdit(p)}>
-                  <strong>{p.teamNumber}</strong>
-                  {waitingIds.has(p.pitReportId) && <span className="tag">waiting</span>}
-                  <span className="meta">{[p.archetype && optionLabel(p.archetype), photoCount(p) > 0 && `${photoCount(p)} photo${photoCount(p) === 1 ? "" : "s"}`, p.scout, savedAt(p.createdAt)].filter(Boolean).join(" · ")}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          <>
+            <Text label="Find a team number" value={search} numeric placeholder="e.g. 29550" onChange={setSearch} />
+            {!found.length ? <p>No saved pit report for a team number with {search.replace(/[^0-9]/g, "")} in it.</p> : (
+              <ul className="report-list">
+                {found.map((p) => {
+                  const open = reading === p.pitReportId;
+                  const onPhone = (p.photoIds ?? []).length;
+                  return (
+                    <li key={p.pitReportId}>
+                      <button type="button" className="report" aria-expanded={open} aria-current={editing?.pitReportId === p.pitReportId || undefined}
+                        onClick={() => setReading(open ? null : p.pitReportId)}>
+                        <strong>{p.teamNumber}</strong>
+                        {waitingIds.has(p.pitReportId) && <span className="tag">waiting</span>}
+                        <span className="meta">{[p.archetype && optionLabel(p.archetype), photoCount(p) > 0 && `${photoCount(p)} photo${photoCount(p) === 1 ? "" : "s"}`, p.scout, savedAt(p.createdAt)].filter(Boolean).join(" · ")}</span>
+                      </button>
+                      {open && (
+                        <div className="pit-read">
+                          <div className="note-block">{pitLines(p).map((line, i) => <p key={i}>{line}</p>)}</div>
+                          {(p.images ?? []).length > 0 && <ul className="photos">{p.images.map((id) => <SavedPhoto key={id} api={api} id={id} open />)}</ul>}
+                          {onPhone > 0 && <p className="caption keep">{onPhone} photo{onPhone === 1 ? "" : "s"} on this phone, not sent yet.</p>}
+                          <button type="button" onClick={() => startEdit(p)}>Edit this report</button>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </>
         )}
       </div>
     </div>
