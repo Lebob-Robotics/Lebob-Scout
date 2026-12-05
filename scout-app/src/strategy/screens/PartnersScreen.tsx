@@ -207,7 +207,7 @@ function Planner({ ctx, D, onLock }: { ctx: Ctx; D: PartnersData; onLock(): void
       <p className="partners-kicker">Our turn to pick</p>
       <p className="partners-big">{best.team.name} <small>{best.team.team}</small></p>
       <p className="partners-sub">With them we win the event <b>{pc(best.pWin)}</b> of the time{earlierOpen ? ", if no captain before us takes them first" : ""}.</p>
-      {rows.length > 1 && <><p className="partners-line">If they're gone or say no:</p>{chips(rows.slice(1, 4))}</>}
+      {rows.length > 1 && <><p className="partners-line">If they say no:</p>{chips(rows.slice(1, 4))}</>}
     </> : <p className="partners-big">No free team left to pick.</p>;
   } else if (sim && allFull) {
     answer = <><p className="partners-big">Every alliance is full</p><p className="partners-sub">We are not in any of them. Who is likely to win is below.</p></>;
