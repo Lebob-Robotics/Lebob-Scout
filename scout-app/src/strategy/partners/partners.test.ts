@@ -128,3 +128,33 @@ describe("partners simulation with real alliances", () => {
     expect(rate(on, 21) - rate(on, 20)).toBeGreaterThan(rate(off, 21) - rate(off, 20));
   });
 });
+
+describe("partners score fit", () => {
+  it("keeps a straight line and the robots' spread with no real scores", () => {
+    const m = buildModel(data([{ team: 1, balls: [20] }, { team: 2, balls: [30] }]));
+    expect(m.fit.ceil).toBe(Infinity);
+    expect(m.fit.k).toBe(2.6);
+    expect(m.fit.marginSd).toBeCloseTo(2 * 2.6 * 7);
+  });
+
+  it("finds where alliance scores level off, and the real spread of margins", () => {
+    // 24 teams, 12 matches of 4; alliance scores level off at a ceiling of 50 balls, with a noisy 30-point swing.
+    const teams = Array.from({ length: 24 }, (_, i) => ({ team: i + 1, balls: [] as number[] }));
+    const D = data(teams, 1);
+    const true_ = (B: number) => 3 * 50 * (1 - Math.exp(-B / 50));
+    for (let g = 0; g < 12; g++) {
+      const red = [((g * 4) % 24) + 1, ((g * 4 + 1) % 24) + 1], blue = [((g * 4 + 2) % 24) + 1, ((g * 4 + 3) % 24) + 1];
+      const score = (al: number[], j: number) => {
+        let B = 0;
+        for (const t of al) { const b = 5 + t * 2; B += b; D.teams[t - 1].matches.push(match(g + 1, b)); }
+        return Math.round(true_(B) + 16 + (j ? 30 : -30) * (g % 2 ? 1 : -1));
+      };
+      D.schedule.push({ match: g + 1, red, blue, played: true, redScore: score(red, 0), blueScore: score(blue, 1) });
+    }
+    const m = buildModel(D);
+    expect(m.fit.alliances).toBe(24);
+    expect(m.fit.ceil).toBeLessThan(150);
+    expect(m.fit.games).toBe(12);
+    expect(m.fit.marginSd).toBeGreaterThan(2 * 2.6 * 7);
+  });
+});

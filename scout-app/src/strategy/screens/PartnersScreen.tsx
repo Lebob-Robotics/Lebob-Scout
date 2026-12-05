@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import type { Ctx } from "../StrategyApp";
 import { Dropdown } from "../../shared/components/Dropdown";
 import { Card, SortTable, TeamName, Tiles, type Col } from "../parts";
-import { PARTNER_AUTOS, buildModel, simInput, unlock, unlockWithKey, type EncFile, type PModel, type PModelTeam, type PartnersData, type Zone } from "../partners/model";
+import { PARTNER_AUTOS, allianceBallPts, buildModel, simInput, unlock, unlockWithKey, type EncFile, type PModel, type PModelTeam, type PartnersData, type Zone } from "../partners/model";
+import { keepShut } from "../logic";
 import { allianceCount, overlap, type Locked, type SimParams, type SimResult } from "../partners/sim";
 
 // Who to partner with: our scouting at the event, played out many times (the rest of the qualifications, alliance
@@ -10,6 +11,10 @@ import { allianceCount, overlap, type Locked, type SimParams, type SimResult } f
 // encrypted and the public page is public.
 const DATA_URL = "/alliances/data.enc.json";
 const KEY_STORE = "lsa:partners-key";
+const SETTINGS_TITLE = "Assumptions";
+const HOW_TITLE = "How the odds are worked out";
+// These two start folded the first time; after that each remembers how it was left.
+const FOLDED_ONCE = "lsa:partners-folded";
 
 const f1 = (v: number | null | undefined) => (v == null || Number.isNaN(v) ? "–" : (Math.round(v * 10) / 10).toFixed(1));
 const f0 = (v: number | null | undefined) => (v == null || Number.isNaN(v) ? "–" : String(Math.round(v)));
@@ -94,6 +99,11 @@ const readLocks = (code: string): Locked[] => {
 };
 
 function Planner({ ctx, D, onLock }: { ctx: Ctx; D: PartnersData; onLock(): void }) {
+  useState(() => {
+    try {
+      if (!localStorage.getItem(FOLDED_ONCE)) { keepShut(SETTINGS_TITLE, true); keepShut(HOW_TITLE, true); localStorage.setItem(FOLDED_ONCE, "1"); }
+    } catch { /* storage off: they show open */ }
+  });
   const model = useMemo(() => buildModel(D), [D]);
   const us = model.T.get(D.us)!;
   const nAll = allianceCount(D.teams.length);
@@ -127,7 +137,7 @@ function Planner({ ctx, D, onLock }: { ctx: Ctx; D: PartnersData; onLock(): void
   const ours = locks.find((l) => l.captain === D.us || l.pick === D.us);
   const ourPartner = ours ? (ours.captain === D.us ? ours.pick : ours.captain) : null;
   const choosing = ours?.captain === D.us && ours.pick == null;
-  const title = ourPartner != null ? "Our alliance" : choosing ? `Who we should pick (seed ${ours!.seed})` : "Who to partner with";
+  const title = ourPartner != null ? "Our alliance" : choosing ? `Our pick (seed ${ours!.seed})` : "Who to partner with";
   // Captains entered but still choosing: we only join them if they pick us.
   const openCaptains = new Set(locks.filter((l) => l.pick == null && l.captain !== D.us).map((l) => l.captain!));
   // While a seed before ours is still to be entered, its captain may take a team first, so "Can pair" still matters.
@@ -152,14 +162,13 @@ function Planner({ ctx, D, onLock }: { ctx: Ctx; D: PartnersData; onLock(): void
   const pick = (n: number) => { setPartner(n); withRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); };
 
   const cols: Col<Row>[] = [
-    { key: "team", label: choosing ? "Pick" : "Partner", value: (r) => r.team.team, natural: "asc", show: (r) => <>{team(r.team.team)}{PARTNER_AUTOS[r.team.team] && <span className="tag">our auto</span>}{openCaptains.has(r.team.team) && <span className="tag" title="An entered captain still choosing: only if they pick us">captain, if they pick us</span>}</> },
-    { key: "win", label: choosing ? "We win" : "Win if paired", num: true, value: (r) => r.pWin, show: (r) => <Meter v={r.pWin} />, title: "Our chance to win the event when this alliance forms" },
-    { key: "fin", label: "Final", num: true, value: (r) => r.pFin, show: (r) => pc(r.pFin), title: "Our chance to reach the final when this alliance forms" },
-    ...((choosing && !earlierOpen) || ourPartner != null ? [] : [{ key: "can", label: "Can pair", num: true, value: (r: Row) => r.pCan, show: (r: Row) => pc(r.pCan), title: choosing ? "How often they are still free when we pick: a captain before us may take them first" : "How often both teams are still free when one of us picks. It does not mean they would pick us" }]),
-    { key: "pts", label: "Their pts", num: true, value: (r) => r.team.pts, show: (r) => <>{f0(r.team.pts)}{r.team.n < 2 && <small className="place"> {r.team.n} scouted</small>}</>, title: "Points a match they add: scouted balls times points per ball, plus parking" },
-    { key: "shared", label: "Space shared", num: true, natural: "asc", value: (r) => r.shared, show: (r) => pc(r.shared), title: "How much of the field they use is also where we shoot and collect (0% none, 100% the same squares). Lower leaves us room" },
-    { key: "zone", label: "Where they shoot", value: (r) => r.team.zone.dead, natural: "asc", show: (r) => <Zones z={r.team.zone} />, title: "Share of balls scored dead-on (red), angled (amber), wide (green) and from mid-field (grey). Dead-on shooters are easy to defend" },
-    { key: "opp", label: "Likeliest final opponent", value: (r) => r.finOpp ?? "", show: (r) => pair(r.finOpp) },
+    { key: "team", label: "Team", value: (r) => r.team.team, natural: "asc", show: (r) => <>{team(r.team.team)}{PARTNER_AUTOS[r.team.team] && <span className="tag">our auto</span>}{openCaptains.has(r.team.team) && <span className="tag" title="An entered captain still choosing: only if they pick us">captain: only if they pick us</span>}</> },
+    { key: "win", label: "We win the event", num: true, value: (r) => r.pWin, show: (r) => <Meter v={r.pWin} />, title: "Our chance to win the event with this team as our partner" },
+    { key: "fin", label: "Reach final", num: true, value: (r) => r.pFin, show: (r) => pc(r.pFin), title: "Our chance to reach the final with this team" },
+    ...((choosing && !earlierOpen) || ourPartner != null ? [] : [{ key: "can", label: choosing ? "Still free" : "Can team up", num: true, value: (r: Row) => r.pCan, show: (r: Row) => pc(r.pCan), title: choosing ? "How often they are still free when it's our turn: a captain before us may take them first" : "How often both teams are still free when one of us picks. It does not mean they would pick us" }]),
+    { key: "pts", label: "Points they add", num: true, value: (r) => r.team.pts, show: (r) => <>{f0(r.team.pts)}{r.team.n < 2 && <small className="place"> {r.team.n} scouted</small>}</>, title: "Points a match: scouted balls times points per ball, plus parking" },
+    { key: "shared", label: "Shares our space", num: true, natural: "asc", value: (r) => r.shared, show: (r) => pc(r.shared), title: "How much of the field they use is also where we shoot and collect. Lower leaves us room" },
+    { key: "zone", label: "Shoots from", value: (r) => r.team.zone.dead, natural: "asc", show: (r) => <Zones z={r.team.zone} />, title: "Dead-on (red), angled (amber), wide (green), mid-field (grey). Dead-on shooters are easy to defend" },
   ];
 
   const winRows = sim ? Object.entries(sim.finalists).map(([key, fin]) => ({ key, win: (sim.winners[key] ?? 0) / sim.N, fin: fin / sim.N }))
@@ -171,71 +180,116 @@ function Planner({ ctx, D, onLock }: { ctx: Ctx; D: PartnersData; onLock(): void
   ];
 
   const set = (patch: Partial<SimParams>) => setParams((p) => ({ ...p, ...patch }));
+  const [settingsKey, setSettingsKey] = useState(0);
+  const settingsRef = useRef<HTMLDivElement>(null);
+  const openSettings = () => { setSettingsKey((k) => k + 1); requestAnimationFrame(() => settingsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })); };
+  const [showAll, setShowAll] = useState(false);
+  const TOP = 10;
+  const chips = (list: Row[]) => (list.length > 0 && (
+    <div className="partners-chips">
+      {list.map((r) => <button key={r.team.team} type="button" onClick={() => pick(r.team.team)}><span>{r.team.name}</span><b>{pc(r.pWin)}</b></button>)}
+    </div>
+  ));
+  const ourStats = ourPartner != null ? sim?.partners[ourPartner] : undefined;
+
+  let answer: ReactNode = <p className="partners-big">Working it out…</p>;
+  if (sim && ourPartner != null) {
+    answer = <>
+      <p className="partners-kicker">Lebob with</p>
+      <p className="partners-big">{name(ourPartner)} <small>{ourPartner}</small></p>
+      {ourStats?.possible ? <>
+        <p className="partners-sub">We win the event <b>{pc(ourStats.win / ourStats.possible)}</b> of the time and reach the final <b>{pc(ourStats.fin / ourStats.possible)}</b>.</p>
+        {topKey(ourStats.finOpp) && <p className="partners-line">Likeliest final opponent: {pair(topKey(ourStats.finOpp))}</p>}
+      </> : <p className="partners-sub">No playoff results for this alliance in the simulation.</p>}
+    </>;
+  } else if (sim && choosing) {
+    answer = best ? <>
+      <p className="partners-kicker">Our turn to pick</p>
+      <p className="partners-big">{best.team.name} <small>{best.team.team}</small></p>
+      <p className="partners-sub">With them we win the event <b>{pc(best.pWin)}</b> of the time{earlierOpen ? ", if no captain before us takes them first" : ""}.</p>
+      {rows.length > 1 && <><p className="partners-line">If they're gone or say no:</p>{chips(rows.slice(1, 4))}</>}
+    </> : <p className="partners-big">No free team left to pick.</p>;
+  } else if (sim && allFull) {
+    answer = <><p className="partners-big">Every alliance is full</p><p className="partners-sub">We are not in any of them. Who is likely to win is below.</p></>;
+  } else if (sim) {
+    const cap = share(nAll);
+    answer = best ? <>
+      <p className="partners-kicker">Best partner</p>
+      <p className="partners-big">{best.team.name} <small>{best.team.team}</small></p>
+      <p className="partners-sub">If we end up together, we win the event <b>{pc(best.pWin)}</b> of the time.</p>
+      {rows.length > 1 && <><p className="partners-line">Next best:</p>{chips(rows.slice(1, 4))}</>}
+      {!locks.length && cap != null && <p className="partners-line">We're most likely seed <b>{median ?? "–"}</b>. We're a captain in {pc(cap)} of simulated events{cap < 0.5 ? ", so usually a captain has to pick us." : "."}</p>}
+    </> : <p className="partners-big">No partner left for us in these simulations.</p>;
+  }
+
   return (
     <div className="strategy-screen partners">
-      <Card title="Your assumptions" control={<button type="button" onClick={onLock}>Lock</button>}>
-        <div className="partners-controls">
-          <Slider id="p-balls" label="Our balls scored per match" value={usBalls} min={5} max={50} step={0.5} show={f1(usBalls)} onChange={setUsBalls}
-            presets={[["Best healthy match", model.presets.best], ["Healthy average", model.presets.healthyAvg], ["All scouted", model.presets.scouted]]}
-            hint={`Field average ${f1(model.fieldMean)}. A ball is worth about ${f1(model.k)} points.`} />
-          <Slider id="p-cong" label="Balls each opponent loses to our congestion" value={params.cong} min={0} max={10} step={0.1} show={f1(params.cong)} onChange={(v) => set({ cong: v })}
-            presets={[["None", 0], ...(us.suppression ? [[`Scouted, ${us.suppression.n} samples`, measured]] as [string, number][] : [])]}
-            hint="Fewer balls for each robot facing us, in every match." />
-          <Slider id="p-dfn" label="Playoff defence on dead-on shooters" value={params.dfn} min={0} max={0.6} step={0.05} show={pc(params.dfn)} onChange={(v) => set({ dfn: v })}
-            hint="Share of a robot's dead-on balls lost to defence in the playoffs. Robots that shoot from angles lose less." />
-          <Slider id="p-space" label="Partners in each other's way" value={params.space} min={0} max={0.5} step={0.05} show={pc(params.space)} onChange={(v) => set({ space: v })}
-            hint="Share of both partners' balls lost if they use exactly the same squares; less as they share less. Our scouting so far shows no clear loss (36 alliances), so it starts at 0." />
-          <div className="partners-ctl">
-            <span className="label">How other captains pick</span>
-            <div className="seg" role="group" aria-label="How other captains pick">
-              <button type="button" aria-pressed={params.noisy} onClick={() => set({ noisy: true })}>Usually the best</button>
-              <button type="button" aria-pressed={!params.noisy} onClick={() => set({ noisy: false })}>Always the best</button>
-            </div>
-            <span className="label">Simulated events</span>
-            <div className="seg" role="group" aria-label="Simulated events">
-              {[150, 300, 1000].map((n) => <button key={n} type="button" aria-pressed={params.N === n} onClick={() => set({ N: n })}>{n}</button>)}
-            </div>
-          </div>
-        </div>
-        <p className="caption keep" role="status">{running ? "Simulating…" : failed ? failed : sim ? `${sim.N} events simulated in ${sim.ms} ms.` : ""}</p>
+      <Card title={title} className="partners-answer" control={<button type="button" onClick={onLock}>Lock</button>}>
+        <div className={running && sim ? "partners-ans stale" : "partners-ans"}>{answer}</div>
+        <p className="caption keep partners-status" role="status">
+          {running ? "Updating…" : failed ? failed : sim ? `${sim.N} simulated events from our scouting (${D.observations} reports). We score ${f1(usBalls)} balls a match. ` : ""}
+          {!running && sim && <button type="button" className="partners-link" onClick={openSettings}>Change</button>}
+        </p>
       </Card>
 
-      <Selection model={model} us={D.us} nAll={nAll} locks={locks} onLocks={setLocks} />
+      <Selection model={model} us={D.us} nAll={nAll} locks={locks} onLocks={setLocks} ourPicks={choosing ? rows : []} />
 
-      {sim && (
-        <Card title={title}>
-          {ourPartner == null && (
-            <Tiles tiles={[
-              [choosing ? "best pick" : "best partner", best ? name(best.team.team) : "–"],
-              ["we win with them", best ? pc(best.pWin) : "–"],
-              ...(choosing ? [] : [["our seed, median", median ?? "–"], [`we captain (top ${sim.nAll})`, pc(share(sim.nAll))]] as [string, ReactNode][]),
-            ]} />
-          )}
-          {rows.length ? <SortTable label="Partners" rows={rows} cols={cols} initial={{ key: "win", dir: "desc" }} rowKey={(r) => r.team.team} onRow={(r) => pick(r.team.team)} />
-            : <p>{allFull ? "Every seed has its captain and pick, and we are not in an alliance." : "No partner left for us in these simulations."}</p>}
-          <p className="caption keep">{choosing
-            ? `Every team still free, with the alliances entered above fixed and the rest picked as the captains likely will. Pick for the win chance; Their pts and Space shared show why.${earlierOpen ? " A seed before ours isn't entered yet, so Can pair shows how often a team is still there when we pick." : ""}`
-            : `From our scouting at ${D.event.name} (${D.observations} reports). Tap a row for that partner's matchups; tap a team to open it.`}</p>
+      {sim && rows.length > 0 && (
+        <Card title={choosing ? "Every free team, ranked" : ourPartner != null ? "Our partner" : "Every partner, ranked"}>
+          <SortTable label="Partners" rows={showAll ? rows : rows.slice(0, TOP)} cols={cols} initial={{ key: "win", dir: "desc" }} rowKey={(r) => r.team.team} onRow={(r) => pick(r.team.team)} />
+          {rows.length > TOP && <button type="button" className="partners-more" onClick={() => setShowAll(!showAll)}>{showAll ? `Show the top ${TOP}` : `Show all ${rows.length}`}</button>}
+          <p className="caption keep partners-legend"><span><i className="zd" /> dead-on</span><span><i className="za" /> angled</span><span><i className="zw" /> wide</span><span><i className="zm" /> mid-field</span> Tap a row for that team's details.</p>
         </Card>
       )}
 
       <div ref={withRef}>
-        {sim && shown != null && <WithPartner ctx={ctx} model={model} sim={sim} partner={shown} onPartner={setPartner} ourPts={usBalls * model.k + us.swarm} pair={pair} taken={takenTeams.has(shown)} />}
+        {sim && shown != null && <WithPartner ctx={ctx} model={model} sim={sim} partner={shown} onPartner={setPartner} ourBalls={usBalls} pair={pair} taken={takenTeams.has(shown)} />}
       </div>
 
       {sim && winRows.length > 0 && (
-        <Card title="Event winner">
+        <Card title="Who wins the event">
           <SortTable label="Event winner" rows={winRows} cols={winCols} initial={{ key: "win", dir: "desc" }} rowKey={(w) => w.key} />
-          <p className="caption keep">{locks.length ? "With the alliances entered fixed; the rest as captains likely pick, leaving us out unless we are entered." : "Before selection, leaving us out unless we are a captain."}</p>
+          <p className="caption keep">{locks.length ? "With the alliances entered kept; the rest as captains likely pick." : "Before selection, with us left out unless we are a captain."}</p>
         </Card>
       )}
 
-      <Card title="How it works">
+      <div ref={settingsRef}>
+        <Card title={SETTINGS_TITLE} openKey={settingsKey}>
+          <div className="partners-controls">
+            <Slider id="p-balls" label="Balls we score a match" value={usBalls} min={5} max={50} step={0.5} show={f1(usBalls)} onChange={setUsBalls}
+              presets={[["Best healthy match", model.presets.best], ["Healthy average", model.presets.healthyAvg], ["All scouted", model.presets.scouted]]}
+              hint={`Field average ${f1(model.fieldMean)}. A ball is worth about ${f1(model.k)} points.`} />
+            <Slider id="p-cong" label="Balls each opponent loses to our congestion" value={params.cong} min={0} max={10} step={0.1} show={f1(params.cong)} onChange={(v) => set({ cong: v })}
+              presets={[["None", 0], ...(us.suppression ? [[`Scouted, ${us.suppression.n} samples`, measured]] as [string, number][] : [])]}
+              hint="Fewer balls for each robot facing us, in every match." />
+            <Slider id="p-dfn" label="Playoff defence on dead-on shooters" value={params.dfn} min={0} max={0.6} step={0.05} show={pc(params.dfn)} onChange={(v) => set({ dfn: v })}
+              hint="Share of a robot's dead-on balls lost to defence in the playoffs. Robots that shoot from angles lose less." />
+            <Slider id="p-space" label="Partners in each other's way" value={params.space} min={0} max={0.5} step={0.05} show={pc(params.space)} onChange={(v) => set({ space: v })}
+              hint="Share of both partners' balls lost if they use exactly the same squares; less as they share less. Our scouting so far shows no clear loss, so it starts at 0." />
+            <div className="partners-ctl">
+              <span className="label">How other captains pick</span>
+              <div className="seg" role="group" aria-label="How other captains pick">
+                <button type="button" aria-pressed={params.noisy} onClick={() => set({ noisy: true })}>Usually the best</button>
+                <button type="button" aria-pressed={!params.noisy} onClick={() => set({ noisy: false })}>Always the best</button>
+              </div>
+              <span className="label">Simulated events</span>
+              <div className="seg" role="group" aria-label="Simulated events">
+                {[150, 300, 1000].map((n) => <button key={n} type="button" aria-pressed={params.N === n} onClick={() => set({ N: n })}>{n}</button>)}
+              </div>
+            </div>
+          </div>
+        </Card>
+      </div>
+
+      <Card title={HOW_TITLE}>
         <ul className="partners-how">
           <li>Strength is the balls our scouts saw each robot score per match, not OPR. A team with few scouted matches is pulled towards the field average ({f1(model.fieldMean)} balls).</li>
           <li>Over {D.calibration.alliances} alliances with both robots scouted, scouted balls track the official Hive points with a correlation of {D.calibration.corr.toFixed(2)}. A ball is worth {f1(D.calibration.pointsPerBall)} points; about {f1(1 / D.calibration.tipsPerBall)} balls earn a tip.</li>
-          <li>A robot varies by about {f1(D.spread.within)} balls from match to match, and each simulated match draws from that.</li>
-          <li>Our own figure is the first slider. Our scouted average ({f1(us.ballsRaw)}) includes the match we broke down.</li>
+          <li>Two robots don't simply add up: they share one supply of balls. {Number.isFinite(model.fit.ceil)
+            ? <>Fitted to {model.fit.alliances} real alliance scores, an alliance's points level off: {f0(allianceBallPts(model.fit, 40))} for 40 balls, {f0(allianceBallPts(model.fit, 60))} for 60, {f0(allianceBallPts(model.fit, 90))} for 90, plus parking. The most balls scouted for one alliance so far is {f0(model.fit.maxBalls)}, so beyond that it is a guess.</>
+            : <>Too few alliances with both robots scouted to see where scores level off, so points rise in a straight line.</>}</li>
+          <li>Predicting each played match from the teams' other matches, the real margin missed by about {f0(model.fit.marginSd)} points{model.fit.games ? ` (${model.fit.games} matches)` : ""}. That miss sets how often the weaker alliance wins: fouls, autos, bad matches and how little we have seen of each team all go into it.</li>
+          <li>Our own figure is set under {SETTINGS_TITLE}. Our scouted average ({f1(us.ballsRaw)}) includes the match we broke down.</li>
           <li>Congestion: robots facing us scored {us.suppression ? f1(-us.suppression.mean) : "–"} fewer teleop balls than in their other matches ({us.suppression?.n ?? 0} samples, a small sample).</li>
           <li>Space: where a robot shoots and collects, from the scouts' squares. Partners sharing squares scored no less together in our scouting so far, so the slider is a judgement call.</li>
           <li>Each simulated event plays the remaining qualifications (win, SWARM and POLLINATOR ranking points), ranks the teams, lets captains pick, then plays the double-elimination playoffs with a best-of-3 final. Alliances entered under Alliance selection are kept as they are.</li>
@@ -247,45 +301,89 @@ function Planner({ ctx, D, onLock }: { ctx: Ctx; D: PartnersData; onLock(): void
   );
 }
 
-// Enter the real alliances as selection happens: each seed's captain, then its pick.
-function Selection({ model, us, nAll, locks, onLocks }: { model: PModel; us: number; nAll: number; locks: Locked[]; onLocks(l: Locked[]): void }) {
+// Enter the real alliances as selection happens: the next slot is asked for with the likeliest teams as buttons, and
+// every seed stays editable on the board below.
+function Selection({ model, us, nAll, locks, onLocks, ourPicks }: {
+  model: PModel; us: number; nAll: number; locks: Locked[]; onLocks(l: Locked[]): void; ourPicks: Row[];
+}) {
   const at = (seed: number) => locks.find((l) => l.seed === seed);
   const used = (except: number | null) => new Set(locks.flatMap((l) => [l.captain, l.pick]).filter((t): t is number => t != null && t !== except));
+  const taken = used(null);
   const byRank = [...model.T.values()].sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99) || a.team - b.team);
   const byBalls = [...model.T.values()].sort((a, b) => b.balls - a.balls);
-  const items = (list: PModelTeam[], current: number | null) => [{ value: "", label: "–" },
-    ...list.filter((t) => !used(current).has(t.team)).map((t) => ({ value: String(t.team), label: `${t.team} ${t.name}${t.rank ? ` · rank ${t.rank}` : ""}${t.team === us ? " (us)" : ""}` }))];
+  const nm = (n: number) => model.T.get(n)?.name ?? String(n);
+  const label = (t: PModelTeam) => `${t.team} ${t.name}${t.rank ? ` · rank ${t.rank}` : ""}${t.team === us ? " (us)" : ""}`;
+  const items = (list: PModelTeam[], current: number | null) => [{ value: "none", label: "Clear" },
+    ...list.filter((t) => !used(current).has(t.team)).map((t) => ({ value: String(t.team), label: label(t) }))];
   const change = (seed: number, patch: Partial<Locked>) => {
     const cur = at(seed) ?? { seed, captain: null, pick: null };
     const next = { ...cur, ...patch };
     if (next.captain == null) next.pick = null;
     onLocks([...locks.filter((l) => l.seed !== seed), next].sort((a, b) => a.seed - b.seed));
   };
+  const val = (v: string) => (v === "none" ? null : +v);
+
+  let next: { seed: number; role: "captain" | "pick" } | null = null;
+  for (let s = 1; s <= nAll && !next; s++) {
+    const l = at(s);
+    if (l?.captain == null) next = { seed: s, role: "captain" };
+    else if (l.pick == null) next = { seed: s, role: "pick" };
+  }
+  const nextCap = next?.role === "pick" ? at(next.seed)!.captain! : null;
+  let quick: { team: number; note: string }[] = [];
+  if (next?.role === "captain") quick = byRank.filter((t) => !taken.has(t.team)).slice(0, 3).map((t) => ({ team: t.team, note: t.rank ? `rank ${t.rank}` : "unranked" }));
+  else if (nextCap === us) quick = ourPicks.filter((r) => !taken.has(r.team.team)).slice(0, 4).map((r) => ({ team: r.team.team, note: `we win ${pc(r.pWin)}` }));
+  else if (nextCap != null) {
+    quick = byBalls.filter((t) => !taken.has(t.team) && t.team !== nextCap && t.team !== us).slice(0, 4).map((t) => ({ team: t.team, note: `${f1(t.ballsRaw)} balls` }));
+    if (!taken.has(us)) quick.push({ team: us, note: "us" });
+  }
+  const choose = (t: number) => next && change(next.seed, next.role === "captain" ? { captain: t } : { pick: t });
+  const last = [...locks].sort((a, b) => b.seed - a.seed)[0];
+  const undo = () => last && change(last.seed, last.pick != null ? { pick: null } : { captain: null });
+  const clearAll = () => { if (confirm("Clear every alliance entered?")) onLocks([]); };
+
   return (
-    <Card title="Alliance selection" control={locks.length ? <button type="button" onClick={() => onLocks([])}>Clear</button> : undefined}>
-      <p className="caption keep">Enter each captain and pick as they are announced. Everything below works from them at once: teams taken can't be picked, and seeds not entered yet are filled as captains likely pick.</p>
+    <Card title="Alliance selection" control={locks.length ? <div className="partners-selctl"><button type="button" onClick={undo}>Undo</button><button type="button" onClick={clearAll}>Clear all</button></div> : undefined}>
+      {next ? (
+        <div className="partners-next">
+          <p className="partners-step">
+            {next.role === "captain" ? <>Now: who is the <b>seed {next.seed} captain</b>?</> : <>Now: who does <b>{nm(nextCap!)}</b> (seed {next.seed}) pick?</>}
+          </p>
+          <div className="partners-quick">
+            {quick.map((q) => (
+              <button key={q.team} type="button" className={q.team === us ? "us" : undefined} onClick={() => choose(q.team)}>
+                <b>{nm(q.team)}</b><small>{q.team} · {q.note}</small>
+              </button>
+            ))}
+            <Dropdown label={`Seed ${next.seed} ${next.role}: another team`} value="" placeholder="Another team…"
+              items={items(next.role === "captain" ? byRank : byBalls, null).filter((i) => i.value !== "none" && +i.value !== nextCap)}
+              onChange={(v) => choose(+v)} />
+          </div>
+          {!locks.length && <p className="caption keep">Tap teams as they're announced. The odds above update after each one.</p>}
+        </div>
+      ) : <p className="partners-step">All {nAll} alliances are in.</p>}
       <div className="partners-sel">
         {Array.from({ length: nAll }, (_, i) => i + 1).map((seed) => {
           const l = at(seed);
           const mine = l?.captain === us || l?.pick === us;
+          const isNext = next?.seed === seed;
           return (
-            <div key={seed} className={mine ? "partners-seed ours" : "partners-seed"}>
+            <div key={seed} className={["partners-seed", mine && "ours", isNext && "next"].filter(Boolean).join(" ")}>
               <span className="partners-seedno">{seed}</span>
               <Dropdown label={`Seed ${seed} captain`} value={l?.captain != null ? String(l.captain) : ""} placeholder="Captain"
-                items={items(byRank, l?.captain ?? null)} onChange={(v) => change(seed, { captain: v ? +v : null })} />
+                items={items(byRank, l?.captain ?? null)} onChange={(v) => change(seed, { captain: val(v) })} />
               {l?.captain != null
                 ? <Dropdown label={`Seed ${seed} pick`} value={l.pick != null ? String(l.pick) : ""} placeholder="Pick"
-                    items={items(byBalls, l.pick)} onChange={(v) => change(seed, { pick: v ? +v : null })} />
-                : <span className="caption">Pick after the captain</span>}
+                    items={items(byBalls, l.pick)} onChange={(v) => change(seed, { pick: val(v) })} />
+                : <span className="caption">Pick</span>}
             </div>
           );
         })}
       </div>
     </Card>
   );
-}
-function WithPartner({ ctx, model, sim, partner, onPartner, ourPts, pair, taken }: {
-  ctx: Ctx; model: PModel; sim: SimResult; partner: number; onPartner(n: number): void; ourPts: number; pair(key?: string): ReactNode; taken: boolean;
+}function WithPartner({ ctx, model, sim, partner, onPartner, ourBalls, pair, taken }: {
+  ctx: Ctx; model: PModel; sim: SimResult; partner: number; onPartner(n: number): void; ourBalls: number; pair(key?: string): ReactNode; taken: boolean;
 }) {
   const t = model.T.get(partner);
   const us = model.T.get(model.us)!;
@@ -308,13 +406,13 @@ function WithPartner({ ctx, model, sim, partner, onPartner, ourPts, pair, taken 
   ];
   const overlap = t && us.matches.some((m) => m.start && t.matches.some((x) => x.start === m.start));
   return (
-    <Card title="With a partner" keepControl control={<Dropdown label="Partner" value={String(partner)} onChange={(v) => onPartner(+v)} items={items} />}>
+    <Card title="Team details" keepControl control={<Dropdown label="Partner" value={String(partner)} onChange={(v) => onPartner(+v)} items={items} />}>
       {!t ? <p>Unknown team.</p> : taken ? <p>{t.name} is already in an alliance entered under Alliance selection.</p> : !s || !s.possible ? <p>In these simulations {t.name} and we never end up on one alliance: both are picked before either of us can pick.</p> : (
         <>
           <Tiles tiles={[
             ["win the event", pc(s.win / s.possible)],
             ["reach the final", pc(s.fin / s.possible)],
-            ["alliance points", `${f0(ourPts + t.pts)}`],
+            ["alliance points", `${f0(allianceBallPts(model.fit, ourBalls + t.balls) + us.swarm + t.swarm)}`],
             ["usual seed", topKey(s.seeds) ?? "–"],
           ]} />
           <div className="cols">

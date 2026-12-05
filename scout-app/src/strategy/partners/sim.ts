@@ -20,6 +20,8 @@ export type SimParams = {
 };
 export type SimInput = {
   M: Record<number, SimTeam>; us: number; k: number; kTips: number; sd: number;
+  // Alliance points from balls (levelling off at a ceiling) and the real spread of match margins; see partners/model.ts.
+  fit: { k: number; ceil: number; marginSd: number };
   rankings: Record<number, SimRank>; remaining: { red: number[]; blue: number[] }[]; params: SimParams;
   locked: Locked[];
 };
@@ -55,7 +57,10 @@ export const overlap = (a: Record<string, number>, b: Record<string, number>) =>
 export const allianceCount = (n: number) => (n <= 10 ? 2 : n <= 20 ? 4 : n <= 40 ? 6 : 8);
 
 export function simulate(inp: SimInput): SimResult {
-  const { M, us, k, kTips, sd, rankings, remaining, params, locked } = inp;
+  const { M, us, k, kTips, sd, fit, rankings, remaining, params, locked } = inp;
+  const ballPts = (b: number) => (Number.isFinite(fit.ceil) ? fit.k * fit.ceil * (1 - Math.exp(-b / fit.ceil)) : fit.k * b);
+  // The margin spread the robots' own ball spread doesn't explain (fouls, auto, a team's true level), drawn per alliance.
+  const extraSd = Math.sqrt(Math.max(0, fit.marginSd ** 2 - (2 * k * sd) ** 2) / 2);
   const { cong, dfn, noisy, N, seed, space } = params;
   const teams = Object.keys(M).map(Number);
   const r = rng(seed || 1);
@@ -76,12 +81,12 @@ export function simulate(inp: SimInput): SimResult {
     if (playoff) b -= dfn * M[t].dead * b;
     return b;
   };
-  const meanScore = (al: number[], opp: number[]) => al.reduce((s, t) => s + ballsAdj(t, M[t].balls, al, opp, true) * k + M[t].swarm, 0);
+  const meanScore = (al: number[], opp: number[]) => ballPts(al.reduce((s, t) => s + ballsAdj(t, M[t].balls, al, opp, true), 0)) + al.reduce((s, t) => s + M[t].swarm, 0);
   const pairCache = new Map<string, number>();
   const pBeats = (a: number[], b: number[]) => {
     const key = `${a.join()}|${b.join()}`;
     let p = pairCache.get(key);
-    if (p === undefined) { const z = (meanScore(a, b) - meanScore(b, a)) / (k * sd * 2); p = 0.5 * (1 + erf(z / Math.SQRT2)); pairCache.set(key, p); }
+    if (p === undefined) { const z = (meanScore(a, b) - meanScore(b, a)) / fit.marginSd; p = 0.5 * (1 + erf(z / Math.SQRT2)); pairCache.set(key, p); }
     return p;
   };
   const seeding = () => {
@@ -91,7 +96,7 @@ export function simulate(inp: SimInput): SimResult {
       const sides = ([[m.red, m.blue], [m.blue, m.red]] as const).map(([al, opp]) => {
         let b = 0, w = 0;
         for (const t of al) { if (!M[t]) continue; b += ballsAdj(t, Math.max(0, M[t].balls + sd * gauss(r)), al, opp, false); w += M[t].swarm; }
-        return { al, b, w, tot: b * k + w };
+        return { al, b, w, tot: ballPts(b) + w + extraSd * gauss(r) };
       });
       for (const [s, o] of [[sides[0], sides[1]], [sides[1], sides[0]]]) {
         const got = (s.tot > o.tot ? 3 : s.tot === o.tot ? 1 : 0) + Number(s.w >= 16) + Number(s.b * kTips >= 4) + Number(s.b * kTips >= 7);

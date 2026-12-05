@@ -22,7 +22,7 @@ export type PartnersData = {
   // A robot's match-to-match spread in balls, and the spread between robots.
   spread: { within: number; between: number };
   teams: PTeam[];
-  schedule: { match: number; red: number[]; blue: number[]; played: boolean }[];
+  schedule: { match: number; red: number[]; blue: number[]; played: boolean; redScore?: number | null; blueScore?: number | null }[];
 };
 export type EncFile = { v: number; kdf: string; iterations: number; salt: string; iv: string; data: string };
 
@@ -56,10 +56,59 @@ export type PModelTeam = PTeam & {
   // Balls per match pulled towards the field average by how few matches were scouted.
   balls: number; pts: number;
 };
-export type PModel = { T: Map<number, PModelTeam>; fieldMean: number; k: number; us: number; presets: { best: number; healthyAvg: number; scouted: number } };
+// An alliance's official score from its two robots' balls B: k·ceil·(1 − e^(−B/ceil)), plus parking. Two strong robots
+// share one supply of balls, so their total levels off; ceil is Infinity (a straight k·B) when the scores don't show it.
+// marginSd: how far real match margins land from the predicted ones, each match predicted from the teams' other matches.
+export type ScoreFit = { k: number; ceil: number; marginSd: number; alliances: number; games: number; maxBalls: number };
+export type PModel = {
+  T: Map<number, PModelTeam>; fieldMean: number; k: number; us: number; fit: ScoreFit;
+  presets: { best: number; healthyAvg: number; scouted: number };
+};
+export const allianceBallPts = (fit: Pick<ScoreFit, "k" | "ceil">, balls: number) =>
+  (Number.isFinite(fit.ceil) ? fit.k * fit.ceil * (1 - Math.exp(-balls / fit.ceil)) : fit.k * balls);
+const CEILINGS = [40, 50, 60, 70, 80, 90, 100, 120, 150, 200, 300, Infinity];
+// Too few alliances or matches and the fits are noise: keep the straight line and the robots' own spread.
+const MIN_ALLIANCES = 15, MIN_GAMES = 8;
 
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 const avgOf = (xs: (number | null)[]) => avg(xs.filter((x): x is number => x != null));
+
+// SWARM points: 3 for leaving, 5 for each park, as scouted; an unscouted robot gets an average 8.
+const swarmOf = (ms: PMatch[]) => (ms.length ? 3 * (avgOf(ms.map((m) => m.leave)) ?? 0) + 5 * (avgOf(ms.map((m) => m.autoPark)) ?? 0) + 5 * (avgOf(ms.map((m) => m.teleopPark)) ?? 0) : 8);
+const ballsOf = (ms: PMatch[], shrink: number, fieldMean: number) =>
+  (ms.length ? (ms.reduce((a, m) => a + m.auto + m.tele, 0) + shrink * fieldMean) / (ms.length + shrink) : fieldMean);
+
+function fitScores(D: PartnersData, shrink: number, fieldMean: number): ScoreFit {
+  const byTeam = new Map(D.teams.map((t) => [t.team, t.matches]));
+  const played = D.schedule.filter((s) => s.played && s.redScore != null && s.blueScore != null);
+  const sides = (s: (typeof played)[number]) => [[s.red, s.redScore!], [s.blue, s.blueScore!]] as const;
+  const rows: { B: number; w: number; y: number }[] = [];
+  for (const s of played) for (const [al, y] of sides(s)) {
+    const ms = al.map((t) => byTeam.get(t)?.find((m) => m.match === s.match));
+    if (ms.every(Boolean)) rows.push({ B: ms.reduce((a, m) => a + m!.auto + m!.tele, 0), w: ms.reduce((a, m) => a + swarmOf([m!]), 0), y });
+  }
+  let fit = { k: D.calibration.pointsPerBall, ceil: Infinity };
+  if (rows.length >= MIN_ALLIANCES) {
+    let best = Infinity;
+    for (const ceil of CEILINGS) {
+      const xs = rows.map((r) => allianceBallPts({ k: 1, ceil }, r.B));
+      const k = rows.reduce((a, r, i) => a + xs[i] * (r.y - r.w), 0) / (xs.reduce((a, x) => a + x * x, 0) || 1);
+      const sse = rows.reduce((a, r, i) => a + (r.y - r.w - k * xs[i]) ** 2, 0);
+      if (sse < best) { best = sse; fit = { k, ceil }; }
+    }
+  }
+  const floor = 2 * D.calibration.pointsPerBall * D.spread.within;
+  const errs: number[] = [];
+  for (const s of played) {
+    const pred = sides(s).map(([al]) => {
+      const ms = al.map((t) => (byTeam.get(t) ?? []).filter((m) => m.match !== s.match));
+      return allianceBallPts(fit, ms.reduce((a, x) => a + ballsOf(x, shrink, fieldMean), 0)) + ms.reduce((a, x) => a + swarmOf(x), 0);
+    });
+    errs.push(s.redScore! - s.blueScore! - (pred[0] - pred[1]));
+  }
+  const rms = errs.length >= MIN_GAMES ? Math.sqrt(errs.reduce((a, e) => a + e * e, 0) / errs.length) : 0;
+  return { ...fit, marginSd: Math.max(floor, rms), alliances: rows.length, games: errs.length, maxBalls: Math.max(0, ...rows.map((r) => r.B)) };
+}
 
 export function buildModel(D: PartnersData): PModel {
   const shrink = (D.spread.within ** 2) / (D.spread.between ** 2);
@@ -80,8 +129,7 @@ export function buildModel(D: PartnersData): PModel {
       ...t, n: ms.length, ballsRaw: avg(balls), best: balls.length ? Math.max(...balls) : null,
       auto: avg(ms.map((m) => m.auto)), tele: avg(ms.map((m) => m.tele)), volleys: avg(ms.map((m) => m.volleys)),
       zone: { dead: zones.dead / zt, angled: zones.angled / zt, wide: zones.wide / zt, mid: zones.mid / zt },
-      // SWARM points: 3 for leaving, 5 for each park, as scouted; an unscouted robot gets an average 8.
-      swarm: ms.length ? 3 * (avgOf(ms.map((m) => m.leave)) ?? 0) + 5 * (avgOf(ms.map((m) => m.autoPark)) ?? 0) + 5 * (avgOf(ms.map((m) => m.teleopPark)) ?? 0) : 8,
+      swarm: swarmOf(ms),
       park: avgOf(ms.map((m) => m.teleopPark)), broke: ms.filter((m) => m.brokeDown).length, space,
       balls: 0, pts: 0,
     });
@@ -90,14 +138,14 @@ export function buildModel(D: PartnersData): PModel {
   const fieldMean = avg(scouted.map((t) => t.ballsRaw ?? 0)) ?? 0;
   const k = D.calibration.pointsPerBall;
   for (const t of T.values()) {
-    t.balls = t.n ? (t.n * (t.ballsRaw ?? 0) + shrink * fieldMean) / (t.n + shrink) : fieldMean;
+    t.balls = ballsOf(t.matches, shrink, fieldMean);
     t.pts = t.balls * k + t.swarm;
   }
   const us = T.get(D.us);
   const healthy = (us?.matches ?? []).filter((m) => !m.brokeDown).map((m) => m.auto + m.tele);
   const scoutedUs = us?.ballsRaw ?? fieldMean;
   return {
-    T, fieldMean, k, us: D.us,
+    T, fieldMean, k, us: D.us, fit: fitScores(D, shrink, fieldMean),
     presets: { best: healthy.length ? Math.max(...healthy) : scoutedUs, healthyAvg: avg(healthy) ?? scoutedUs, scouted: scoutedUs },
   };
 }
@@ -107,7 +155,7 @@ export function simInput(D: PartnersData, model: PModel, usBalls: number, params
   for (const [n, t] of model.T) M[n] = { balls: n === D.us ? usBalls : t.balls, dead: t.zone.dead, swarm: t.swarm, space: t.space };
   const rankings: SimInput["rankings"] = {};
   for (const t of D.teams) rankings[t.team] = { rs: t.rs, avgPts: t.avgPts, played: t.played };
-  return { M, us: D.us, k: D.calibration.pointsPerBall, kTips: D.calibration.tipsPerBall, sd: D.spread.within, rankings,
+  return { M, us: D.us, k: D.calibration.pointsPerBall, kTips: D.calibration.tipsPerBall, sd: D.spread.within, fit: model.fit, rankings,
     remaining: D.schedule.filter((m) => !m.played).map((m) => ({ red: m.red, blue: m.blue })), params, locked };
 }
 
