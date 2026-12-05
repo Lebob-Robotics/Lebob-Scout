@@ -63,7 +63,7 @@ export const breakageLine = (b: BreakageSummary) => join([
 ]);
 
 export const reportLine = (r: ReportSummary) =>
-  [`${r.matchType === "qualification" ? "Q" : "P"}${r.matchNumber}`, `${r.autoScored} auto`, `${r.cycles} cycle${r.cycles === 1 ? "" : "s"}`, `${r.teleopScored} scored`, r.scoutName]
+  [`${r.matchType === "qualification" ? "Q" : r.matchType === "practice" ? "PR" : "P"}${r.matchNumber}`, `${r.autoScored} auto`, `${r.cycles} cycle${r.cycles === 1 ? "" : "s"}`, `${r.teleopScored} scored`, r.scoutName]
     .filter(Boolean).join(" · ");
 
 // How strongly a map square is filled: its value over the map's largest, from 0.15 so the smallest still shows, to 0.85.

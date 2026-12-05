@@ -29,11 +29,13 @@ const NAME_MAX = 20;
 export const shortName = (e: Pick<Dated, "eventCode" | "eventName">) => (e.eventName && e.eventName.length <= NAME_MAX ? e.eventName : e.eventCode);
 
 // Which of our events this event carries scouting from: those that began before it, within the season. A replay
-// carries nothing in (it is not an event to forecast).
+// carries nothing in (it is not an event to forecast). A practice event is not a source: the functions read its
+// reports into its own event as practice matches (PRACTICE_OF in scout-functions' load.ts), so they are already in
+// that event's scouting, counted match for match, and carrying them too would count them twice.
 export function carrySources<T extends Dated>(event: Dated | undefined, all: T[]): T[] {
   const t = event ? at(event) : NaN;
   if (!event || madeUp(event) || !Number.isFinite(t)) return [];
-  return all.filter((e) => e.eventUuid !== event.eventUuid && at(e) < t && at(e) >= t - SEASON_DAYS * 86_400_000);
+  return all.filter((e) => e.eventUuid !== event.eventUuid && !PRACTICE.test(e.eventCode) && at(e) < t && at(e) >= t - SEASON_DAYS * 86_400_000);
 }
 
 // Teams whose earlier scouted points are never carried, so they start from OPR until they are scouted here (5 Dec,

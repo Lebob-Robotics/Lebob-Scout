@@ -18,6 +18,8 @@ test("carrySources: our events that began before this one this season, and none 
   expect(carrySources(champs, all).map((e) => e.eventCode)).toEqual(["LBTOP10", "AUPEQ", "LBSCRIM"]);
   expect(carrySources(scrim, all).map((e) => e.eventCode)).toEqual(["AUPEQ"]);
   expect(carrySources(top, all)).toEqual([]);
+  // A practice event is read into its own event by the functions, so it is never carried from.
+  expect(carrySources(champs, [...all, ev("LBCMPPRAC", "2026-12-04")]).map((e) => e.eventCode)).toEqual(["LBTOP10", "AUPEQ", "LBSCRIM"]);
   expect(carrySources(undefined, all)).toEqual([]);
   expect(carrySources({ ...champs, dateStart: "" }, all)).toEqual([]);
 });
