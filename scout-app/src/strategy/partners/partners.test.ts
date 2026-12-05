@@ -69,7 +69,7 @@ describe("partners simulation", () => {
   const D = data(teams, 1);
   D.schedule = [{ match: 1, red: [1, 2], blue: [3, 4], played: false }];
   const m = buildModel(D);
-  const run = (seed: number) => simulate(simInput(D, m, 40, { cong: 0, dfn: 0, noisy: false, space: 0, N: 60, seed }));
+  const run = (seed: number) => simulate(simInput(D, m, 40, { noisy: false, N: 60, seed }));
 
   it("is repeatable for a seed", () => {
     expect(run(3)).toEqual(run(3));
@@ -91,7 +91,7 @@ describe("partners simulation with real alliances", () => {
   const teams = Array.from({ length: 24 }, (_, i) => ({ team: i + 1, balls: [10 + i, 10 + i] }));
   const D = data(teams, 1);
   const m = buildModel(D);
-  const base = { cong: 0, dfn: 0, noisy: false, space: 0, N: 40, seed: 2 };
+  const base = { noisy: false, N: 40, seed: 2 };
   const run = (locked: Locked[], params = base) => simulate(simInput(D, m, 30, params, locked));
 
   it("keeps an entered alliance and never pairs us with a team already taken", () => {
@@ -113,19 +113,30 @@ describe("partners simulation with real alliances", () => {
     expect(paired).toEqual([12]);
   });
 
-  it("costs a partner who shares our squares, and not one who doesn't", () => {
+  it("measures where a partner shoots and collects", () => {
     const D2 = data(teams, 1);
-    // Team 20 shoots where we do (C1); team 21 shoots from E1.
     D2.teams[20].matches.forEach((x) => { x.shots = { E1: x.tele }; });
     const m2 = buildModel(D2);
     expect(overlap(m2.T.get(1)!.space, m2.T.get(20)!.space)).toBe(1);
     expect(overlap(m2.T.get(1)!.space, m2.T.get(21)!.space)).toBe(0);
-    const go = (space: number) => simulate(simInput(D2, m2, 30, { ...base, space, N: 60 }, [{ seed: 1, captain: 1, pick: null }]));
+  });
+
+  it("costs a partner whose auto clashes with ours, and one facing a defender", () => {
+    const D2 = data(teams, 1);
+    // Teams 20 and 21 score the same balls; 21's all in auto, 20's in teleop.
+    for (const n of [20, 21]) D2.teams[n - 1].matches.forEach((x) => { x.auto = n === 21 ? 20 : 0; x.tele = n === 21 ? 9 : 29; });
+    D2.teams[0].matches.forEach((x) => { x.auto = 10; x.tele = 20; });
+    const go = (clash: number, defender = 0) => {
+      const D3 = { ...D2, season: { events: 1, alliances: 100, autoClash: clash, autoMean: 0 },
+        teams: D2.teams.map((t) => ({ ...t, season: { def: t.team === defender ? 30 : 0, auto: 0, n: 10 } })) };
+      return simulate(simInput(D3, buildModel(D3), 30, { ...base, N: 80 }, [{ seed: 1, captain: 1, pick: null }]));
+    };
     const rate = (o: ReturnType<typeof go>, p: number) => o.partners[p].win / o.partners[p].possible;
-    const off = go(0), on = go(0.5);
-    // Opponents that share squares are slowed too, so compare the two partners rather than each against itself.
-    expect(rate(on, 20)).toBeLessThan(rate(off, 20));
-    expect(rate(on, 21) - rate(on, 20)).toBeGreaterThan(rate(off, 21) - rate(off, 20));
+    const off = go(0), on = go(0.65);
+    expect(Math.abs(rate(off, 21) - rate(off, 20))).toBeLessThan(0.1);
+    expect(rate(on, 21)).toBeLessThan(rate(on, 20));
+    // A defender on another alliance takes points off whoever faces it, us included.
+    expect(rate(go(0, 24), 20)).toBeLessThan(rate(go(0), 20));
   });
 });
 

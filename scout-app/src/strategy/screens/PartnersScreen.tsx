@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import type { Ctx } from "../StrategyApp";
 import { Dropdown } from "../../shared/components/Dropdown";
 import { Card, SortTable, TeamName, Tiles, type Col } from "../parts";
-import { PARTNER_AUTOS, allianceBallPts, buildModel, simInput, unlock, unlockWithKey, type EncFile, type PModel, type PModelTeam, type PartnersData, type Zone } from "../partners/model";
+import { PARTNER_AUTOS, allianceBallPts, allianceBalls, buildModel, simInput, unlock, unlockWithKey, type EncFile, type PModel, type PModelTeam, type PartnersData, type Zone } from "../partners/model";
 import { keepShut } from "../logic";
 import { allianceCount, overlap, type Locked, type SimParams, type SimResult } from "../partners/sim";
 
@@ -107,9 +107,8 @@ function Planner({ ctx, D, onLock }: { ctx: Ctx; D: PartnersData; onLock(): void
   const model = useMemo(() => buildModel(D), [D]);
   const us = model.T.get(D.us)!;
   const nAll = allianceCount(D.teams.length);
-  const measured = us.suppression ? Math.max(0, -us.suppression.mean) : 0;
   const [usBalls, setUsBalls] = useState(() => +model.presets.best.toFixed(1));
-  const [params, setParams] = useState<SimParams>({ cong: +measured.toFixed(1), dfn: 0, noisy: true, space: 0, N: 300, seed: 7 });
+  const [params, setParams] = useState<SimParams>({ noisy: true, N: 300, seed: 7 });
   const [locks, setLocksState] = useState<Locked[]>(() => readLocks(D.event.code));
   const setLocks = (next: Locked[]) => {
     const kept = next.filter((l) => l.captain != null);
@@ -167,7 +166,7 @@ function Planner({ ctx, D, onLock }: { ctx: Ctx; D: PartnersData; onLock(): void
     { key: "fin", label: "Reach final", num: true, value: (r) => r.pFin, show: (r) => pc(r.pFin), title: "Our chance to reach the final with this team" },
     ...((choosing && !earlierOpen) || ourPartner != null ? [] : [{ key: "can", label: choosing ? "Still free" : "Can team up", num: true, value: (r: Row) => r.pCan, show: (r: Row) => pc(r.pCan), title: choosing ? "How often they are still free when it's our turn: a captain before us may take them first" : "How often both teams are still free when one of us picks. It does not mean they would pick us" }]),
     { key: "pts", label: "Points they add", num: true, value: (r) => r.team.pts, show: (r) => <>{f0(r.team.pts)}{r.team.n < 2 && <small className="place"> {r.team.n} scouted</small>}</>, title: "Points a match: scouted balls times points per ball, plus parking" },
-    { key: "shared", label: "Shares our space", num: true, natural: "asc", value: (r) => r.shared, show: (r) => pc(r.shared), title: "How much of the field they use is also where we shoot and collect. Lower leaves us room" },
+    { key: "shared", label: "Shares our space", num: true, natural: "asc", value: (r) => r.shared, show: (r) => pc(r.shared), title: "How much of the field they use is also where we shoot and collect. Partners sharing squares have not scored less in our scouting, so this doesn't change the odds" },
     { key: "zone", label: "Shoots from", value: (r) => r.team.zone.dead, natural: "asc", show: (r) => <Zones z={r.team.zone} />, title: "Dead-on (red), angled (amber), wide (green), mid-field (grey). Dead-on shooters are easy to defend" },
   ];
 
@@ -259,13 +258,6 @@ function Planner({ ctx, D, onLock }: { ctx: Ctx; D: PartnersData; onLock(): void
             <Slider id="p-balls" label="Balls we score a match" value={usBalls} min={5} max={50} step={0.5} show={f1(usBalls)} onChange={setUsBalls}
               presets={[["Best healthy match", model.presets.best], ["Healthy average", model.presets.healthyAvg], ["All scouted", model.presets.scouted]]}
               hint={`Field average ${f1(model.fieldMean)}. A ball is worth about ${f1(model.k)} points.`} />
-            <Slider id="p-cong" label="Balls each opponent loses to our congestion" value={params.cong} min={0} max={10} step={0.1} show={f1(params.cong)} onChange={(v) => set({ cong: v })}
-              presets={[["None", 0], ...(us.suppression ? [[`Scouted, ${us.suppression.n} samples`, measured]] as [string, number][] : [])]}
-              hint="Fewer balls for each robot facing us, in every match." />
-            <Slider id="p-dfn" label="Playoff defence on dead-on shooters" value={params.dfn} min={0} max={0.6} step={0.05} show={pc(params.dfn)} onChange={(v) => set({ dfn: v })}
-              hint="Share of a robot's dead-on balls lost to defence in the playoffs. Robots that shoot from angles lose less." />
-            <Slider id="p-space" label="Partners in each other's way" value={params.space} min={0} max={0.5} step={0.05} show={pc(params.space)} onChange={(v) => set({ space: v })}
-              hint="Share of both partners' balls lost if they use exactly the same squares; less as they share less. Our scouting so far shows no clear loss, so it starts at 0." />
             <div className="partners-ctl">
               <span className="label">How other captains pick</span>
               <div className="seg" role="group" aria-label="How other captains pick">
@@ -290,8 +282,12 @@ function Planner({ ctx, D, onLock }: { ctx: Ctx; D: PartnersData; onLock(): void
             : <>Too few alliances with both robots scouted to see where scores level off, so points rise in a straight line.</>}</li>
           <li>Predicting each played match from the teams' other matches, the real margin missed by about {f0(model.fit.marginSd)} points{model.fit.games ? ` (${model.fit.games} matches)` : ""}. That miss sets how often the weaker alliance wins: fouls, autos, bad matches and how little we have seen of each team all go into it.</li>
           <li>Our own figure is set under {SETTINGS_TITLE}. Our scouted average ({f1(us.ballsRaw)}) includes the match we broke down.</li>
-          <li>Congestion: robots facing us scored {us.suppression ? f1(-us.suppression.mean) : "–"} fewer teleop balls than in their other matches ({us.suppression?.n ?? 0} samples, a small sample).</li>
-          <li>Space: where a robot shoots and collects, from the scouts' squares. Partners sharing squares scored no less together in our scouting so far, so the slider is a judgement call.</li>
+          {D.season ? <>
+            <li>Defence and getting in the way, measured on the official scores of {D.season.alliances} alliances at {D.season.events} events this season: each team's effect on its opponents' score, pulled towards 0 because one match says little. The biggest here takes {f1(Math.max(...[...model.T.values()].map((x) => x.def)))} points off its opponents; {us.def >= 0 ? <>we take {f1(us.def)}</> : <>ours score {f1(-us.def)} more than usual</>}. Our scouts saw robots facing us score {us.suppression ? f1(-us.suppression.mean) : "–"} fewer teleop balls ({us.suppression?.n ?? 0} matches), but the official scores don't show it.</li>
+            <li>Autos clash: two robots' autos go for the same balls. An alliance's official auto was {pc(D.season.autoClash)} of the weaker robot's auto short of the two added together, so a partner with a strong auto adds less than its auto suggests.</li>
+            <li>Playoff defence: playoff alliances this season scored about 3 points under what their qualification matches predicted, the same for dead-on and angled shooters, so it doesn't change who wins.</li>
+          </> : <li>No season scores for this event yet, so defence and clashing autos are left out.</li>}
+          <li>Space: where a robot shoots and collects, from the scouts' squares. Partners sharing squares scored no less together in our scouting, so it doesn't change the odds.</li>
           <li>Each simulated event plays the remaining qualifications (win, SWARM and POLLINATOR ranking points), ranks the teams, lets captains pick, then plays the double-elimination playoffs with a best-of-3 final. Alliances entered under Alliance selection are kept as they are.</li>
           <li>Not modelled: friendships between teams, robots breaking in the playoffs, and declined picks.</li>
         </ul>
@@ -404,6 +400,7 @@ function Selection({ model, us, nAll, locks, onLocks, ourPicks }: {
     { key: "pts", label: "Their pts", num: true, value: (o) => o.pts, show: (o) => f0(o.pts) },
     { key: "zone", label: "Where they shoot", value: (o) => o.z.dead, natural: "asc", show: (o) => <Zones z={o.z} /> },
   ];
+  const ourAuto = us.balls > 0 ? (us.autoBalls * ourBalls) / us.balls : us.autoBalls;
   const overlap = t && us.matches.some((m) => m.start && t.matches.some((x) => x.start === m.start));
   return (
     <Card title="Team details" keepControl control={<Dropdown label="Partner" value={String(partner)} onChange={(v) => onPartner(+v)} items={items} />}>
@@ -412,7 +409,7 @@ function Selection({ model, us, nAll, locks, onLocks, ourPicks }: {
           <Tiles tiles={[
             ["win the event", pc(s.win / s.possible)],
             ["reach the final", pc(s.fin / s.possible)],
-            ["alliance points", `${f0(allianceBallPts(model.fit, ourBalls + t.balls) + us.swarm + t.swarm)}`],
+            ["alliance points", `${f0(allianceBallPts(model.fit, allianceBalls([ourBalls, t.balls], [ourAuto, t.autoBalls], model.clash)) + us.swarm + t.swarm)}`],
             ["usual seed", topKey(s.seeds) ?? "–"],
           ]} />
           <div className="cols">
@@ -420,7 +417,8 @@ function Selection({ model, us, nAll, locks, onLocks, ourPicks }: {
               <h3 className="partners-h3"><TeamName team={t.team} name={t.name} onOpen={ctx.openTeam} /></h3>
               <ul className="partners-how">
                 <li>{f1(t.ballsRaw)} balls a match ({f1(t.auto)} auto, {f1(t.tele)} teleop) over {t.n} scouted match{t.n === 1 ? "" : "es"}, best {f0(t.best)}.</li>
-                <li>Shoots dead-on {pc(t.zone.dead)}, angled {pc(t.zone.angled)}, wide {pc(t.zone.wide)}. {t.zone.dead > 0.6 ? "Mostly straight in front of the Cell: easy for defence to sit on." : "Spreads its shots: harder to defend."}</li>
+                <li>Shoots dead-on {pc(t.zone.dead)}, angled {pc(t.zone.angled)}, wide {pc(t.zone.wide)}.</li>
+                {t.season && <li>{t.def >= 0 ? <>Takes {f1(t.def)} points a match off its opponents</> : <>Its opponents score {f1(-t.def)} points a match more than usual</>} ({t.season.n} official matches this season).</li>}
                 <li>Parks {pc(t.park)} of matches. {t.broke ? `Broke down in ${t.broke}.` : "No breakdowns scouted."}</li>
               </ul>
             </div>
@@ -428,6 +426,7 @@ function Selection({ model, us, nAll, locks, onLocks, ourPicks }: {
               <h3 className="partners-h3">Autos together</h3>
               <ul className="partners-how">
                 <li>{PARTNER_AUTOS[t.team] ? <>We have an auto written for them: <b>{PARTNER_AUTOS[t.team]}</b>.</> : "We have no auto written for them: run a solo auto and agree start sides."}</li>
+                <li>{f1(t.autoBalls)} auto balls to our {f1(ourAuto)}: together about {f1(t.autoBalls + ourAuto - model.clash * Math.min(t.autoBalls, ourAuto))}, as two autos go for the same balls.</li>
                 <li>Their start squares: {t.matches.map((m) => m.start).filter(Boolean).join(", ") || "not scouted"}. Ours: {us.matches.map((m) => m.start).filter(Boolean).join(", ") || "not scouted"}.</li>
                 {overlap && <li><b>Start squares overlap:</b> agree who takes which side before the match.</li>}
               </ul>

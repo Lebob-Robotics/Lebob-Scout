@@ -1,27 +1,24 @@
 // Monte Carlo of the rest of qualification, alliance selection and the playoff bracket, for the Partners tab.
 // Team strength is scouted balls per match (see partners/model.ts); points per ball and the match-to-match spread come
-// from comparing our scouting with official scores.
+// from comparing our scouting with official scores. Defence and clashing autos are measured on the season's official
+// scores; see tools/alliances_data.py in scoutingAIP.
 
-// `space`: where the robot spends the match (squares it shoots and collects from), as shares adding to 1.
-export type SimTeam = { balls: number; dead: number; swarm: number; space: Record<string, number> };
+// `auto`: balls scored in auto. `def`: points the robot takes off the alliance facing it.
+export type SimTeam = { balls: number; auto: number; def: number; swarm: number };
 // A real alliance as selection happens: the captain once announced, the pick once made.
 export type Locked = { seed: number; captain: number | null; pick: number | null };
 export type SimRank = { rs: number | null; avgPts: number | null; played: number | null };
 export type SimParams = {
-  // Balls each robot facing us loses to our congestion, in every match.
-  cong: number;
-  // Share of a robot's dead-on balls lost to defence in the playoffs.
-  dfn: number;
   // Other captains take the best free robot 60% of the time, else the 2nd or 3rd best.
   noisy: boolean;
-  // Share of both partners' balls lost when their space overlaps completely (0 when they share none).
-  space: number;
   N: number; seed: number;
 };
 export type SimInput = {
   M: Record<number, SimTeam>; us: number; k: number; kTips: number; sd: number;
   // Alliance points from balls (levelling off at a ceiling) and the real spread of match margins; see partners/model.ts.
   fit: { k: number; ceil: number; marginSd: number };
+  // Share of the weaker robot's auto balls lost when two autos go for the same balls.
+  clash: number;
   rankings: Record<number, SimRank>; remaining: { red: number[]; blue: number[] }[]; params: SimParams;
   locked: Locked[];
 };
@@ -57,31 +54,19 @@ export const overlap = (a: Record<string, number>, b: Record<string, number>) =>
 export const allianceCount = (n: number) => (n <= 10 ? 2 : n <= 20 ? 4 : n <= 40 ? 6 : 8);
 
 export function simulate(inp: SimInput): SimResult {
-  const { M, us, k, kTips, sd, fit, rankings, remaining, params, locked } = inp;
+  const { M, us, k, kTips, sd, fit, clash, rankings, remaining, params, locked } = inp;
   const ballPts = (b: number) => (Number.isFinite(fit.ceil) ? fit.k * fit.ceil * (1 - Math.exp(-b / fit.ceil)) : fit.k * b);
   // The margin spread the robots' own ball spread doesn't explain (fouls, auto, a team's true level), drawn per alliance.
   const extraSd = Math.sqrt(Math.max(0, fit.marginSd ** 2 - (2 * k * sd) ** 2) / 2);
-  const { cong, dfn, noisy, N, seed, space } = params;
+  const { noisy, N, seed } = params;
   const teams = Object.keys(M).map(Number);
   const r = rng(seed || 1);
   const nAll = allianceCount(teams.length);
   const br = nAll === 2 ? BRACKET2 : nAll === 4 ? BRACKET4 : BRACKET8;
-  const facing = (al: number[], opp: number[]) => opp.includes(us) && !al.includes(us);
-  const ovCache = new Map<string, number>();
-  const shared = (al: number[]) => {
-    if (al.length < 2 || !space) return 0;
-    const key = al.join();
-    let o = ovCache.get(key);
-    if (o === undefined) { o = M[al[0]] && M[al[1]] ? overlap(M[al[0]].space, M[al[1]].space) : 0; ovCache.set(key, o); }
-    return o;
-  };
-  const ballsAdj = (t: number, b: number, al: number[], opp: number[], playoff: boolean) => {
-    b *= 1 - space * shared(al);
-    if (facing(al, opp)) b = Math.max(0, b - cong);
-    if (playoff) b -= dfn * M[t].dead * b;
-    return b;
-  };
-  const meanScore = (al: number[], opp: number[]) => ballPts(al.reduce((s, t) => s + ballsAdj(t, M[t].balls, al, opp, true), 0)) + al.reduce((s, t) => s + M[t].swarm, 0);
+  const lost = (al: number[]) => (al.length > 1 && M[al[0]] && M[al[1]] ? clash * Math.max(0, Math.min(M[al[0]].auto, M[al[1]].auto)) : 0);
+  const defOf = (opp: number[]) => opp.reduce((s, t) => s + (M[t]?.def ?? 0), 0);
+  const meanScore = (al: number[], opp: number[]) =>
+    ballPts(al.reduce((s, t) => s + M[t].balls, 0) - lost(al)) + al.reduce((s, t) => s + M[t].swarm, 0) - defOf(opp);
   const pairCache = new Map<string, number>();
   const pBeats = (a: number[], b: number[]) => {
     const key = `${a.join()}|${b.join()}`;
@@ -94,9 +79,10 @@ export function simulate(inp: SimInput): SimResult {
     for (const t of teams) { const q = rankings[t] ?? { rs: 0, avgPts: 0, played: 0 }; n[t] = q.played ?? 0; rp[t] = (q.rs ?? 0) * n[t]; pts[t] = (q.avgPts ?? 0) * n[t]; }
     for (const m of remaining) {
       const sides = ([[m.red, m.blue], [m.blue, m.red]] as const).map(([al, opp]) => {
-        let b = 0, w = 0;
-        for (const t of al) { if (!M[t]) continue; b += ballsAdj(t, Math.max(0, M[t].balls + sd * gauss(r)), al, opp, false); w += M[t].swarm; }
-        return { al, b, w, tot: ballPts(b) + w + extraSd * gauss(r) };
+        let b = -lost(al), w = 0;
+        for (const t of al) { if (!M[t]) continue; b += Math.max(0, M[t].balls + sd * gauss(r)); w += M[t].swarm; }
+        b = Math.max(0, b);
+        return { al, b, w, tot: ballPts(b) + w - defOf(opp) + extraSd * gauss(r) };
       });
       for (const [s, o] of [[sides[0], sides[1]], [sides[1], sides[0]]]) {
         const got = (s.tot > o.tot ? 3 : s.tot === o.tot ? 1 : 0) + Number(s.w >= 16) + Number(s.b * kTips >= 4) + Number(s.b * kTips >= 7);

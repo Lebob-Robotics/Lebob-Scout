@@ -13,6 +13,9 @@ export type PTeam = {
   team: number; name: string; rank: number | null; rs: number | null; avgPts: number | null; played: number | null;
   // Balls the team scored per teleop in matches against us, less its usual (negative: we held it down).
   suppression: { mean: number; n: number } | null;
+  // From the official scores of every event in the country this season: points the team takes off its opponents'
+  // score (defence and getting in the way), and its own auto points over the average alliance's half.
+  season?: { def: number; auto: number; n: number } | null;
   matches: PMatch[];
 };
 export type PartnersData = {
@@ -21,6 +24,9 @@ export type PartnersData = {
   calibration: { pointsPerBall: number; tipsPerBall: number; alliances: number; corr: number };
   // A robot's match-to-match spread in balls, and the spread between robots.
   spread: { within: number; between: number };
+  // autoClash: official auto points an alliance loses per point of its weaker robot's auto, as both want the same
+  // balls and spots (0.65 over 692 alliances at 12 events, ± 0.18).
+  season?: { events: number; alliances: number; autoClash: number; autoMean: number } | null;
   teams: PTeam[];
   schedule: { match: number; red: number[]; blue: number[]; played: boolean; redScore?: number | null; blueScore?: number | null }[];
 };
@@ -53,15 +59,17 @@ export type PModelTeam = PTeam & {
   zone: Record<Zone, number>; swarm: number; park: number | null; broke: number;
   // Where it spends the match: squares it shoots and collects from, as shares adding to 1.
   space: Record<string, number>;
-  // Balls per match pulled towards the field average by how few matches were scouted.
-  balls: number; pts: number;
+  // Balls per match pulled towards the field average by how few matches were scouted; autoBalls the same for auto.
+  balls: number; pts: number; autoBalls: number;
+  // Points the team takes off its opponents' score, from the season's official scores (0 without them).
+  def: number;
 };
 // An alliance's official score from its two robots' balls B: k·ceil·(1 − e^(−B/ceil)), plus parking. Two strong robots
 // share one supply of balls, so their total levels off; ceil is Infinity (a straight k·B) when the scores don't show it.
 // marginSd: how far real match margins land from the predicted ones, each match predicted from the teams' other matches.
 export type ScoreFit = { k: number; ceil: number; marginSd: number; alliances: number; games: number; maxBalls: number };
 export type PModel = {
-  T: Map<number, PModelTeam>; fieldMean: number; k: number; us: number; fit: ScoreFit;
+  T: Map<number, PModelTeam>; fieldMean: number; k: number; us: number; fit: ScoreFit; clash: number;
   presets: { best: number; healthyAvg: number; scouted: number };
 };
 export const allianceBallPts = (fit: Pick<ScoreFit, "k" | "ceil">, balls: number) =>
@@ -75,11 +83,16 @@ const avgOf = (xs: (number | null)[]) => avg(xs.filter((x): x is number => x != 
 
 // SWARM points: 3 for leaving, 5 for each park, as scouted; an unscouted robot gets an average 8.
 const swarmOf = (ms: PMatch[]) => (ms.length ? 3 * (avgOf(ms.map((m) => m.leave)) ?? 0) + 5 * (avgOf(ms.map((m) => m.autoPark)) ?? 0) + 5 * (avgOf(ms.map((m) => m.teleopPark)) ?? 0) : 8);
-const ballsOf = (ms: PMatch[], shrink: number, fieldMean: number) =>
-  (ms.length ? (ms.reduce((a, m) => a + m.auto + m.tele, 0) + shrink * fieldMean) / (ms.length + shrink) : fieldMean);
+const ballsOf = (ms: PMatch[], shrink: number, fieldMean: number, part: (m: PMatch) => number = (m) => m.auto + m.tele) =>
+  (ms.length ? (ms.reduce((a, m) => a + part(m), 0) + shrink * fieldMean) / (ms.length + shrink) : fieldMean);
+const autoOf = (m: PMatch) => m.auto;
+// An alliance's balls with its two autos clashing: the weaker auto's balls count only (1 − clash).
+export const allianceBalls = (balls: number[], autos: number[], clash: number) =>
+  balls.reduce((a, b) => a + b, 0) - (autos.length > 1 ? clash * Math.max(0, Math.min(...autos)) : 0);
 
-function fitScores(D: PartnersData, shrink: number, fieldMean: number): ScoreFit {
+function fitScores(D: PartnersData, shrink: number, fieldMean: number, fieldAuto: number, clash: number): ScoreFit {
   const byTeam = new Map(D.teams.map((t) => [t.team, t.matches]));
+  const def = new Map(D.teams.map((t) => [t.team, t.season?.def ?? 0]));
   const played = D.schedule.filter((s) => s.played && s.redScore != null && s.blueScore != null);
   const sides = (s: (typeof played)[number]) => [[s.red, s.redScore!], [s.blue, s.blueScore!]] as const;
   const rows: { B: number; w: number; y: number }[] = [];
@@ -100,9 +113,11 @@ function fitScores(D: PartnersData, shrink: number, fieldMean: number): ScoreFit
   const floor = 2 * D.calibration.pointsPerBall * D.spread.within;
   const errs: number[] = [];
   for (const s of played) {
-    const pred = sides(s).map(([al]) => {
+    const pred = sides(s).map(([al], i) => {
       const ms = al.map((t) => (byTeam.get(t) ?? []).filter((m) => m.match !== s.match));
-      return allianceBallPts(fit, ms.reduce((a, x) => a + ballsOf(x, shrink, fieldMean), 0)) + ms.reduce((a, x) => a + swarmOf(x), 0);
+      const B = allianceBalls(ms.map((x) => ballsOf(x, shrink, fieldMean)), ms.map((x) => ballsOf(x, shrink, fieldAuto, autoOf)), clash);
+      const opp = (i ? s.red : s.blue).reduce((a, t) => a + (def.get(t) ?? 0), 0);
+      return allianceBallPts(fit, B) + ms.reduce((a, x) => a + swarmOf(x), 0) - opp;
     });
     errs.push(s.redScore! - s.blueScore! - (pred[0] - pred[1]));
   }
@@ -131,33 +146,41 @@ export function buildModel(D: PartnersData): PModel {
       zone: { dead: zones.dead / zt, angled: zones.angled / zt, wide: zones.wide / zt, mid: zones.mid / zt },
       swarm: swarmOf(ms),
       park: avgOf(ms.map((m) => m.teleopPark)), broke: ms.filter((m) => m.brokeDown).length, space,
-      balls: 0, pts: 0,
+      balls: 0, pts: 0, autoBalls: 0, def: t.season?.def ?? 0,
     });
   }
   const scouted = [...T.values()].filter((t) => t.n);
   const fieldMean = avg(scouted.map((t) => t.ballsRaw ?? 0)) ?? 0;
+  const fieldAuto = avg(scouted.map((t) => t.auto ?? 0)) ?? 0;
   const k = D.calibration.pointsPerBall;
   for (const t of T.values()) {
     t.balls = ballsOf(t.matches, shrink, fieldMean);
+    t.autoBalls = ballsOf(t.matches, shrink, fieldAuto, autoOf);
     t.pts = t.balls * k + t.swarm;
   }
+  const clash = D.season?.autoClash ?? 0;
   const us = T.get(D.us);
   const healthy = (us?.matches ?? []).filter((m) => !m.brokeDown).map((m) => m.auto + m.tele);
   const scoutedUs = us?.ballsRaw ?? fieldMean;
   return {
-    T, fieldMean, k, us: D.us, fit: fitScores(D, shrink, fieldMean),
+    T, fieldMean, k, us: D.us, clash, fit: fitScores(D, shrink, fieldMean, fieldAuto, clash),
     presets: { best: healthy.length ? Math.max(...healthy) : scoutedUs, healthyAvg: avg(healthy) ?? scoutedUs, scouted: scoutedUs },
   };
 }
 
 export function simInput(D: PartnersData, model: PModel, usBalls: number, params: SimParams, locked: Locked[] = []): SimInput {
   const M: SimInput["M"] = {};
-  for (const [n, t] of model.T) M[n] = { balls: n === D.us ? usBalls : t.balls, dead: t.zone.dead, swarm: t.swarm, space: t.space };
+  const us = model.T.get(D.us);
+  for (const [n, t] of model.T) {
+    // A different figure for our balls scales our auto with it.
+    const auto = n === D.us && us && us.balls > 0 ? (t.autoBalls * usBalls) / us.balls : t.autoBalls;
+    M[n] = { balls: n === D.us ? usBalls : t.balls, auto, def: t.def, swarm: t.swarm };
+  }
   const rankings: SimInput["rankings"] = {};
   for (const t of D.teams) rankings[t.team] = { rs: t.rs, avgPts: t.avgPts, played: t.played };
-  return { M, us: D.us, k: D.calibration.pointsPerBall, kTips: D.calibration.tipsPerBall, sd: D.spread.within, fit: model.fit, rankings,
+  return { M, us: D.us, k: D.calibration.pointsPerBall, kTips: D.calibration.tipsPerBall, sd: D.spread.within, fit: model.fit, clash: model.clash, rankings,
     remaining: D.schedule.filter((m) => !m.played).map((m) => ({ red: m.red, blue: m.blue })), params, locked };
 }
 
 // Autos we have written for one partner (Lebob-BioBuzz-sydney, auto/).
-export const PARTNER_AUTOS: Record<number, string> = { 23636: "Bees Synergy (no park)", 11148: "Greybacks Synergy" };
+export const PARTNER_AUTOS: Record<number, string> = { 23636: "Bees Synergy (no park)", 11148: "Greybacks Synergy", 18359: "Pymble Synergy" };
