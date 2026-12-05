@@ -24,7 +24,8 @@ test("assigned finds a robot's scout by team number, adds the double-up, and is 
   expect(assigned(roster, q(3), 23636)).toEqual(["Henry", "Choon Kai"]);
   expect(assigned(roster, q(27), 15144)).toEqual(["Chris"]);
   expect(assigned(roster, q(42), 37615)).toEqual(["Leo"]);
-  expect(assigned(roster, q(48), 26000)).toEqual(["Ethan"]);
+  expect(assigned(roster, q(42), 29550)).toEqual(["Ethan"]);
+  expect(assigned(roster, q(48), 26000)).toEqual(["Henry"]);
   expect(assigned(roster, q(1), 99999)).toEqual([]);
   expect(assigned(roster, { matchType: "playoff", matchNumber: 1 }, 29550)).toEqual([]);
   expect(assigned(roster, { matchType: "qualification", matchNumber: 64 }, 29550)).toEqual([]);
@@ -49,16 +50,17 @@ test("cellName says who the robot is assigned to", () => {
   expect(cellName(row as never, c, true, ["Henry", "Choon Kai"])).toBe("Q3, blue, 23636 Pymble Bees, no report, assigned to Henry and Choon Kai, scout this robot");
 });
 
-test("from Q28 only the five Sunday scouts are on: Leo from Q35, and nobody is on more than 12 matches running after that", () => {
+test("from Q28 only the five Sunday scouts are on: Leo from Q36, and after that everyone rests and nobody is on more than 8 matches running", () => {
   const sunday = ["Aaron", "Oliver", "Ethan", "Henry", "Leo"];
   const on = (n: number) => q(n).cells.flatMap((c) => assigned(roster, q(n), c.teamNumber));
   for (let n = 28; n <= 63; n++) on(n).forEach((s) => expect(sunday).toContain(s));
-  for (let n = 28; n <= 34; n++) expect(on(n)).not.toContain("Leo");
+  for (let n = 28; n <= 35; n++) expect(on(n)).not.toContain("Leo");
   for (let n = 28; n <= 63; n++) { expect(roster.matches[n].double).toBeUndefined(); expect(on(n)).toHaveLength(4); }
-  expect(on(35)).toContain("Leo");
+  expect(on(36)).toContain("Leo");
   sunday.forEach((s) => {
-    let run = 0, longest = 0;
-    for (let n = 35; n <= 63; n++) { run = roster.matches[n].scouts.map((x) => roster.names[x]).includes(s) ? run + 1 : 0; longest = Math.max(longest, run); }
-    expect(longest).toBeLessThanOrEqual(12);
+    let run = 0, longest = 0, rests = 0;
+    for (let n = 36; n <= 63; n++) { const here = roster.matches[n].scouts.map((x) => roster.names[x]).includes(s); run = here ? run + 1 : 0; rests += here ? 0 : 1; longest = Math.max(longest, run); }
+    expect(longest).toBeLessThanOrEqual(8);
+    expect(rests).toBeGreaterThanOrEqual(4);
   });
 });
