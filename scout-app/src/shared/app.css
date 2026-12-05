@@ -345,6 +345,9 @@ label, .label, legend { font-size: .875rem; font-weight: 500; line-height: 1.3; 
 .cov-cell.blue { --c: var(--alliance-blue); }
 .cov-cell b { display: block; font-weight: 700; font-variant-numeric: tabular-nums; }
 .cov-cell small { overflow: hidden; color: var(--muted); font: 400 .6875rem/1.3 var(--font-sans); text-overflow: ellipsis; white-space: nowrap; }
+/* With a roster: the scout set down for the robot, and an outline on the picked scout's robots. */
+.cov-cell .cov-scout { color: var(--fg-dark); font-weight: 600; white-space: normal; }
+.cov-cell.mine { outline: 2px solid var(--accent); outline-offset: -3px; }
 /* Played: no report keeps the plain fill, one report is green, more than one amber. Matches to come are muted. */
 .cov-cell.ok { background: color-mix(in srgb, var(--ok) 30%, var(--panel2)); }
 .cov-cell.plain { background: color-mix(in srgb, var(--warn) 45%, var(--panel2)); }

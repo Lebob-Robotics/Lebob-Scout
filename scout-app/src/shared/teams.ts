@@ -62,5 +62,6 @@ export function cellTarget(eventUuid: string, row: CoverageRow, cell: CoverageCe
 }
 
 // The cell's accessible name; "scout this robot" only when a tap opens set-up.
-export const cellName = (row: CoverageRow, c: CoverageCell, tappable = true) =>
-  `${row.label}, ${c.alliance}, ${c.teamNumber} ${c.name}, ${c.reports ? `${c.reports} report${c.reports === 1 ? "" : "s"}` : "no report"}${tappable ? ", scout this robot" : ""}`;
+// `scouts`: who the roster sets down for the robot, when the event has one.
+export const cellName = (row: CoverageRow, c: CoverageCell, tappable = true, scouts: string[] = []) =>
+  `${row.label}, ${c.alliance}, ${c.teamNumber} ${c.name}, ${c.reports ? `${c.reports} report${c.reports === 1 ? "" : "s"}` : "no report"}${scouts.length ? `, assigned to ${scouts.join(" and ")}` : ""}${tappable ? ", scout this robot" : ""}`;

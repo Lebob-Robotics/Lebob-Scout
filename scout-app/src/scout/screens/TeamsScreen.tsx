@@ -3,6 +3,7 @@ import type { Api, TeamsTab } from "../../shared/api";
 import { CoverageGrid } from "../components/CoverageGrid";
 import { TeamRow } from "../components/TeamRow";
 import type { Observation, Target } from "../../shared/observation";
+import { ROSTERS } from "../../shared/roster";
 import { rememberedEvent } from "../../shared/schedule";
 import { withTimeout } from "../../shared/sync";
 import { noteLine } from "../../shared/teams";
@@ -10,6 +11,7 @@ import { type Filter, shown } from "../../shared/teamsView";
 import { Correction } from "./Correction";
 
 const LIMIT_MS = 20_000;
+const ROSTER_SCOUT_KEY = "lebob-scout.rosterScout";
 
 const FILTERS: [Filter, string][] = [["all", "All"], ["need", "Needs scouting"], ["mine", "Scouted by me"]];
 
@@ -52,6 +54,9 @@ export function TeamsScreen({ api, eventUuid, userId, waiting, refresh = 0, hidd
   // Teams whose map shows pick-ups; every other map shows pieces scored.
   const [pickedUp, setPickedUp] = useState<ReadonlySet<number>>(new Set());
   const [gapsOnly, setGapsOnly] = useState(false);
+  // The scout whose matches the coverage grid keeps ("" for everyone); remembered on this phone.
+  const [rosterScout, setRosterScout] = useState(() => { try { return localStorage.getItem(ROSTER_SCOUT_KEY) ?? ""; } catch { return ""; } });
+  const pickScout = (name: string) => { setRosterScout(name); try { localStorage.setItem(ROSTER_SCOUT_KEY, name); } catch { /* kept for this visit only */ } };
   // The report line being opened, or the one that couldn't be; then the report open for correction.
   const [pick, setPick] = useState<{ id: string; failed: boolean } | null>(null);
   const [report, setReport] = useState<Observation | null>(null);
@@ -158,7 +163,7 @@ export function TeamsScreen({ api, eventUuid, userId, waiting, refresh = 0, hidd
           </section>
           <section className="card">
             <h2>Match coverage</h2>
-            <CoverageGrid coverage={data.coverage} eventUuid={eventUuid} gapsOnly={gapsOnly} onGapsOnly={setGapsOnly} onScout={scout} />
+            <CoverageGrid coverage={data.coverage} eventUuid={eventUuid} gapsOnly={gapsOnly} onGapsOnly={setGapsOnly} onScout={scout} roster={ROSTERS[event?.eventCode ?? ""]} scout={rosterScout} onPickScout={pickScout} />
           </section>
         </>
       )}
