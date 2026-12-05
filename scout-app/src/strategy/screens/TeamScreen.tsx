@@ -123,7 +123,7 @@ export function TeamScreen({ ctx, team, onTeam }: { ctx: Ctx; team: number; onTe
           </>}>
             {ctx.maps.state !== "ok" ? <Waiting load={ctx.maps} what="the heatmaps" retry={ctx.retryMaps} /> : <>
               <HeatField tracked cells={teamCells((half ? map?.half : map?.aligned) ?? [], measure)} tone={measure === "pickedUp" ? "pickedUp" : "scored"}
-                smooth={ctx.settings.heatStyle === "smooth"} half={half}
+                half={half}
                 title={`${team} · Heatmap · ${MEASURES.find(([k]) => k === measure)![1]}${half ? " · Half field" : ""}`}
                 label={`${team}: ${MEASURES.find(([k]) => k === measure)![1].toLowerCase()} per match${half ? ", the lower half folded onto the upper half" : ""}`} />
               <p className="caption">{half ? "The yellow alliance's side, the lower half folded onto the upper half." : "Every match turned to the yellow alliance's side."}</p>

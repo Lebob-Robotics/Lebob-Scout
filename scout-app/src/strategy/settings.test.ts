@@ -8,12 +8,12 @@ const memory = () => {
 const D = defaultSettings(29550);
 
 test("empty storage gives the defaults", () => {
-  expect(readSettings(D, memory().store)).toEqual({ ourTeam: 29550, heatStyle: "squares", heatField: "full", autoStyle: "averaged", measure: "teleop", refreshMinutes: 0, clock: "event", alliances: 4 });
+  expect(readSettings(D, memory().store)).toEqual({ ourTeam: 29550, heatField: "full", autoStyle: "averaged", measure: "teleop", refreshMinutes: 0, clock: "event", alliances: 4 });
 });
 
 test("kept settings come back, and are kept as one entry", () => {
   const { kept, store } = memory();
-  const s = { ourTeam: 12345, heatStyle: "smooth" as const, heatField: "half" as const, autoStyle: "drawn" as const, measure: "pickedUp" as const, refreshMinutes: 5, clock: "device" as const, alliances: 6 };
+  const s = { ourTeam: 12345, heatField: "half" as const, autoStyle: "drawn" as const, measure: "pickedUp" as const, refreshMinutes: 5, clock: "device" as const, alliances: 6 };
   keepSettings(s, store);
   expect(JSON.parse(kept.get(SETTINGS_KEY)!)).toEqual(s);
   expect(readSettings(D, store)).toEqual(s);

@@ -90,7 +90,6 @@ function Plan({ ctx, f, label, picker, maps, retryMaps, builder }: {
   ctx: Ctx; f: Forecast; label: string; picker: ReactNode; maps: Load<MatchMaps>; retryMaps(): void; builder?: ReactNode;
 }) {
   const [scope, setScope] = useState<Scope>("scored");
-  const smooth = ctx.settings.heatStyle === "smooth";
   const won = favouriteWon(f);
   const range = (lo: number | null, hi: number | null) => (lo == null || hi == null ? "" : `${Math.round(lo)}–${Math.round(hi)}`);
   // Expected scores from scouting (italics where a robot has no scouting at this event; the hover text says what it is
@@ -140,14 +139,14 @@ function Plan({ ctx, f, label, picker, maps, retryMaps, builder }: {
             {(["red", "blue"] as const).map((side) => (
               <div key={side} className="map-cell">
                 <h3><span className={`ally ${side}`}>{side === "red" ? "Red alliance" : "Blue alliance"}</span></h3>
-                <HeatField cells={teamCells(maps.data[side].squares, scope)} tone={scope} smooth={smooth}
+                <HeatField cells={teamCells(maps.data[side].squares, scope)} tone={scope}
                   title={`${label} · ${side === "red" ? "Red" : "Blue"} alliance · ${scopeName(scope)}`}
                   label={`${side} alliance's robots added together: ${scope === "scored" ? "scoring" : "pick-ups"} per match`} />
               </div>
             ))}
             <div className="map-cell">
               <h3 title="Squares both alliances use, scoring and picking up, by the smaller of the two">Where they will meet</h3>
-              <HeatField cells={overlapCells(maps.data.overlap)} tone="both" smooth={smooth} label="Squares both alliances use"
+              <HeatField cells={overlapCells(maps.data.overlap)} tone="both" label="Squares both alliances use"
                 title={`${label} · Where they will meet`} />
             </div>
           </div>
@@ -201,7 +200,7 @@ function AllianceCol({ ctx, f, label, side, maps, scope }: { ctx: Ctx; f: Foreca
               <div><dt>cycle time</dt><dd><CycleTimeFig time={time} /></dd></div>
             </dl>
             {map?.matches || p?.starts.length ? (
-              <HeatField small cells={teamCells(map?.squares ?? [], scope)} tone={scope} starts={(p?.starts ?? []).map((s) => ({ ...s, alliance: side }))} smooth={ctx.settings.heatStyle === "smooth"}
+              <HeatField small cells={teamCells(map?.squares ?? [], scope)} tone={scope} starts={(p?.starts ?? []).map((s) => ({ ...s, alliance: side }))}
                 title={`${label} · ${team} · ${scopeName(scope)}`}
                 label={`${team} ${scope === "scored" ? "scoring" : "pick-ups"} per match, and start spots`} />
             ) : <p className="caption keep">Not scouted yet.</p>}

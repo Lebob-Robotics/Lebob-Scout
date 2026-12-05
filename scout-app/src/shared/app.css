@@ -805,11 +805,9 @@ button.team-link:hover b, button.team-link:focus-visible b { color: var(--accent
 .fig.model small { font: 500 .6875rem var(--font-sans); font-style: normal; }
 .robot-facts dd small { color: var(--fg); font-size: .75rem; }
 
-/* Smooth heatmaps: soft round spots in the measure's colour that blend into each other. */
-.map-overlay .hs-in { stop-color: var(--c); stop-opacity: 1; }
-.map-overlay .hs-out { stop-color: var(--c); stop-opacity: 0; }
-.heat-soft { pointer-events: none; }
-.map-overlay .heat-soft circle { stroke: none; }
+/* Heatmaps: four smooth bands in the measure's colour, as Lebob Wrapped draws them (heat.ts). */
+.map-overlay .heat-bands { fill: var(--c); pointer-events: none; }
+.map-overlay .heat-dots circle { stroke: none; }
 
 /* Auto paths: a filled marker on each square an auto shot from, in its colour, labelled with the count; start
    spots from set-up as alliance dots. Drawn on the field, so the colours are the same in both looks. */

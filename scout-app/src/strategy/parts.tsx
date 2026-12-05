@@ -6,6 +6,7 @@ import { FieldPicture } from "../shared/components/FieldPicture";
 import { CURRENT_FIELD_KEY, FIELDS, squareName } from "../shared/field";
 import { wallPoint } from "../shared/startWall";
 import { shade } from "../shared/teamsView";
+import { HEAT_BANDS, HEAT_BLUR, HEAT_DOT, HEAT_EDGE, heatSurface } from "./heat";
 import { MAPS_NOT_READY } from "./api";
 import { hitIndex, matchName, ratingChart } from "./chart";
 import { bar, keepShut, likely, nextSort, one, popPlace, rangeText, readShut, sortRows } from "./logic";
@@ -198,16 +199,16 @@ export function FieldFrame({ title, small = false, half = false, tracked = false
   );
 }
 
-// A heatmap on the field: red's wall on the left, a shade per square (or, smooth, soft spots that blend into
-// each other), start spots as dots. No numbers: hovering a square with a mouse, or tapping it, shows its figures in a
-// pop-up; tapping anywhere else closes it. `tone` picks the colour: scoring yellow, pick-ups teal, the overlap orange.
+// A heatmap on the field: red's wall on the left, the figures as one smooth surface in four bands, drawn the way
+// Lebob Wrapped draws its maps (see heat.ts), start spots as dots. No numbers: hovering a square with a mouse, or tapping it, shows its figures in a
+// pop-up; tapping anywhere else closes it. `tone` picks the colour: scoring yellow, pick-ups red, the overlap orange.
 // `overlay` is drawn over the shading in the same 0 to 100 frame (the cycle routes); `children` sit on the field (a
 // route's pop-up); `hidePop` hides the square's pop-up while another one shows. `half` shows only the upper half of
 // the field (rows 1 to 3), for a map folded onto it. `title` heads it in full screen (else `label`).
 // `tracked`: a team's own map with every match turned to the left-hand side, drawn as the yellow (tracked) alliance
 // against a grey one; start spots then sit on that side too.
-export function HeatField({ cells, tone, starts = [], label, title, small = false, smooth = false, overlay, children, hidePop = false, half = false, tracked = false }: {
-  cells: Map<string, Cell>; tone: "scored" | "pickedUp" | "both" | "cross"; starts?: StartDot[]; label: string; title?: string; small?: boolean; smooth?: boolean;
+export function HeatField({ cells, tone, starts = [], label, title, small = false, overlay, children, hidePop = false, half = false, tracked = false }: {
+  cells: Map<string, Cell>; tone: "scored" | "pickedUp" | "both" | "cross"; starts?: StartDot[]; label: string; title?: string; small?: boolean;
   overlay?: ReactNode; children?: ReactNode; hidePop?: boolean; half?: boolean; tracked?: boolean;
 }) {
   const field = FIELDS[CURRENT_FIELD_KEY];
@@ -223,28 +224,21 @@ export function HeatField({ cells, tone, starts = [], label, title, small = fals
 
   const w = 100 / field.cols, h = 100 / field.rows;
   const rows = half ? field.rows / 2 : field.rows;
-  const max = Math.max(0, ...[...cells.values()].map((c) => c.value));
   const at = (i: number) => ({ col: i % field.cols, row: Math.floor(i / field.cols) });
   const value = (col: number, row: number) => cells.get(squareName(col, row))?.value ?? 0;
   const squares = Array.from({ length: field.cols * rows }, (_, i) => {
     const { col, row } = at(i);
     const here = open?.col === col && open.row === row;
     return (
-      <rect key={i} x={col * w} y={row * h} width={w} height={h} fillOpacity={smooth ? 0 : shade(value(col, row), max)}
+      <rect key={i} x={col * w} y={row * h} width={w} height={h} fillOpacity={0}
         onPointerEnter={(e) => { if (e.pointerType === "mouse") setOpen({ col, row }); }}
         onPointerDown={(e) => { if (e.pointerType !== "mouse") setOpen(here ? null : { col, row }); }} />
     );
   });
-  // The grid's lines over the shading, only along the edges of shaded squares: elsewhere the picture's own lines show,
-  // under the field's places, so no line crosses a flower or a garden. Then the open square's outline.
-  const shaded = (col: number, row: number) => !smooth && value(col, row) > 0;
-  const lines = Array.from({ length: field.cols * rows }, (_, i) => {
-    const { col, row } = at(i);
-    return [
-      col > 0 && (shaded(col - 1, row) || shaded(col, row)) ? `M${col * w} ${row * h}v${h}` : "",
-      row > 0 && (shaded(col, row - 1) || shaded(col, row)) ? `M${col * w} ${row * h}h${w}` : "",
-    ].join("");
-  }).join("");
+  // The surface as fine dots, each as strong as the surface is there. Blurred and cut off at a level they leave one
+  // smooth shape; the four levels make the four bands.
+  const dots = heatSurface(value, field.cols, rows);
+  const box = { x: 0, y: 0, width: 100, height: rows * h, filterUnits: "userSpaceOnUse" as const, colorInterpolationFilters: "sRGB" as const };
   const pop = open && popPlace(open.col, open.row, field.cols, rows);
   const name = open && squareName(open.col, open.row);
   const cell = name ? cells.get(name) : undefined;
@@ -252,23 +246,25 @@ export function HeatField({ cells, tone, starts = [], label, title, small = fals
     <FieldFrame box={wrap} title={title ?? label} small={small} half={half} tracked={tracked}>
       <svg className={`map-overlay ${tone}`} viewBox={`0 0 100 ${rows * h}`} role="img" aria-label={label}
         onPointerLeave={(e) => { if (e.pointerType === "mouse") setOpen(null); }}>
-        {smooth && (
+        {dots.length > 0 && (
           <>
             <defs>
-              <radialGradient id={`${gid}g`}><stop offset="0" className="hs-in" /><stop offset="1" className="hs-out" /></radialGradient>
-              <clipPath id={`${gid}c`}><rect width="100" height={rows * h} /></clipPath>
+              {HEAT_BANDS.map((b, i) => (
+                <filter key={i} id={`${gid}f${i}`} {...box}>
+                  <feGaussianBlur stdDeviation={HEAT_BLUR * w} />
+                  <feColorMatrix values={`1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 ${HEAT_EDGE} ${-HEAT_EDGE * b.cut}`} />
+                </filter>
+              ))}
+              <g id={`${gid}d`} className="heat-dots">
+                {dots.map(([x, y, v], i) => <circle key={i} cx={x * w} cy={y * h} r={HEAT_DOT * w} opacity={v.toFixed(2)} />)}
+              </g>
             </defs>
-            <g clipPath={`url(#${gid}c)`} className="heat-soft">
-              {Array.from({ length: field.cols * rows }, (_, i) => {
-                const { col, row } = at(i);
-                const v = value(col, row);
-                return v > 0 && <circle key={i} cx={(col + 0.5) * w} cy={(row + 0.5) * h} r={w * 1.3} fill={`url(#${gid}g)`} opacity={Math.min(1, shade(v, max) * 1.15)} />;
-              })}
+            <g className="heat-bands">
+              {HEAT_BANDS.map((b, i) => <use key={i} href={`#${gid}d`} filter={`url(#${gid}f${i})`} opacity={b.opacity} />)}
             </g>
           </>
         )}
         {squares}
-        {lines && <path className="grid-lines" d={lines} />}
         {open && <rect className="square-on" x={open.col * w} y={open.row * h} width={w} height={h} />}
         {overlay}
         {!half && starts.map((s, i) => {

@@ -77,7 +77,6 @@ export function SettingsScreen({ events, retryEvents, event, onEvent, settings, 
 
         <div className="col">
           <Card title="Display">
-            <Seg label="Heatmaps" value={settings.heatStyle} onChange={(v) => onChange({ heatStyle: v })} options={[["squares", "Squares"], ["smooth", "Smooth"]]} />
             <Seg label="Autos and cycles" value={settings.autoStyle} onChange={(v) => onChange({ autoStyle: v })} options={[["averaged", "Routines, averaged"], ["drawn", "As drawn"]]} />
             <Seg label="Team heatmap opens on" value={settings.measure} onChange={(v) => onChange({ measure: v })}
               options={[["auto", "Auto scored"], ["teleop", "Teleop scored"], ["pickedUp", "Picked up"]]} />

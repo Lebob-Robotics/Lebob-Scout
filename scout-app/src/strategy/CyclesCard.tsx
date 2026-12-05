@@ -41,7 +41,7 @@ export function CyclesCard({ ctx, team }: { ctx: Ctx; team: number }) {
       {parts && <TimeBar parts={parts} />}
       {fig && c && (
         <>
-          <CycleMap c={c} measure={measure} smooth={ctx.settings.heatStyle === "smooth"} drawn={ctx.settings.autoStyle === "drawn"} />
+          <CycleMap c={c} measure={measure} drawn={ctx.settings.autoStyle === "drawn"} />
           <p className="caption">{foldNote(c.mirroredShare)}</p>
         </>
       )}
@@ -68,7 +68,7 @@ function TimeBar({ parts }: { parts: Part[] }) {
 // hover or tap one for where it goes). Every line ends in an arrow at its shot; a trip back to where it started is a
 // loop (loopLine). With "As drawn", every cycle as a thin line. Every cycle arrives flipped so its
 // shot is on the upper half (see alignCycle); where it collects can be anywhere, so the map is the full field.
-function CycleMap({ c, measure, smooth, drawn }: { c: TeamCycles; measure: CycleMeasure; smooth: boolean; drawn: boolean }) {
+function CycleMap({ c, measure, drawn }: { c: TeamCycles; measure: CycleMeasure; drawn: boolean }) {
   const field = FIELDS[CURRENT_FIELD_KEY];
   const [open, setOpen] = useState<number | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
@@ -124,7 +124,7 @@ function CycleMap({ c, measure, smooth, drawn }: { c: TeamCycles; measure: Cycle
   const pick = open != null ? routes[open] : null;
   return (
     <div ref={wrap}>
-      <HeatField cells={cycleCells(c.squares, measure)} tone={TONE[measure]} smooth={smooth} overlay={overlay} hidePop={pick != null} tracked
+      <HeatField cells={cycleCells(c.squares, measure)} tone={TONE[measure]} overlay={overlay} hidePop={pick != null} tracked
         title={`${c.teamNumber} · Cycle map · ${MEASURES.find(([m]) => m === measure)![1]}`}
         label={`Cycle map, every shot on the upper half: ${MEASURES.find(([m]) => m === measure)![1].toLowerCase()} per match${drawn ? ", every cycle drawn" : `, the averaged cycle over ${c.routes.length} routes`}`}>
         {pick && <RoutePop route={pick.r} at={pick.line[Math.floor(pick.line.length / 2)]} cols={field.cols} rows={field.rows} />}
