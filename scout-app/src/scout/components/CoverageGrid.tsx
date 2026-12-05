@@ -21,7 +21,7 @@ export function CoverageGrid({ coverage, eventUuid, gapsOnly, onGapsOnly, onScou
   onPickScout?(name: string): void;
 }) {
   if (!coverage.rows.length) return <p>No schedule for this event yet.</p>;
-  const names = scoutNames(roster), who = names.includes(scout) ? scout : "";
+  const names = scoutNames(roster, coverage.rows), who = names.includes(scout) ? scout : "";
   const gaps = gapsOnly ? gapRows(coverage.rows) : coverage.rows;
   const rows = who ? scoutRows(roster, gaps, who) : gaps;
   const width = Math.max(...coverage.rows.map((r) => r.cells.length));
