@@ -11,7 +11,8 @@ import {
 import { Dropdown } from "../../shared/components/Dropdown";
 import { AutoPaths, AutoRoutines, Card, HeatField, PtsFig, RangeBar, RatingChart, Switch, TeamName, Tiles, Waiting } from "../parts";
 import { CyclesCard } from "../CyclesCard";
-import { PitPhotoList } from "../../shared/components/PitPhotos";
+import { RobotPhotoStrip } from "../../shared/components/PitPhotos";
+import { usePitPhotoIds } from "../../shared/usePitPhotoIds";
 import type { HeatField as FieldView } from "../settings";
 
 const MEASURES: [Measure, string][] = [["auto", "Auto scored"], ["teleop", "Teleop scored"], ["pickedUp", "Picked up"]];
@@ -80,7 +81,6 @@ export function TeamScreen({ ctx, team, onTeam }: { ctx: Ctx; team: number; onTe
               <div className="team-notes">
                 <h3>Pit</h3>
                 {profile.pits.map((p) => <div key={p.pitReportId} className="note-block">{pitLines(p).map((l, i) => <p key={i}>{l}</p>)}</div>)}
-                <PitPhotoList api={ctx.api} pitReportIds={profile.pits.map((p) => p.pitReportId)} />
               </div>
             )}
           </Card>
@@ -117,6 +117,7 @@ export function TeamScreen({ ctx, team, onTeam }: { ctx: Ctx; team: number; onTe
         </div>
 
         <div className="col">
+          {!PUBLIC_PAGE && <RobotCard ctx={ctx} team={team} pitReportIds={profile?.pits.map((p) => p.pitReportId) ?? []} />}
           <Card title="Heatmap" control={ctx.maps.state === "ok" && <>
             <Switch label="Measure" value={measure} options={MEASURES} onChange={setMeasure} />
             <Switch label="Field" value={ctx.settings.heatField} options={FIELDS} onChange={(v) => ctx.changeSettings({ heatField: v })} />
@@ -181,5 +182,16 @@ export function TeamScreen({ ctx, team, onTeam }: { ctx: Ctx; team: number; onTe
         </div>
       </div>
     </div>
+  );
+}
+
+// The team's robot, big, from its pit reports' photos. No card when there are none.
+function RobotCard({ ctx, team, pitReportIds }: { ctx: Ctx; team: number; pitReportIds: string[] }) {
+  const ids = usePitPhotoIds(ctx.api, pitReportIds);
+  if (!ids.length) return null;
+  return (
+    <Card title="Robot">
+      <RobotPhotoStrip api={ctx.api} ids={ids} team={team} />
+    </Card>
   );
 }

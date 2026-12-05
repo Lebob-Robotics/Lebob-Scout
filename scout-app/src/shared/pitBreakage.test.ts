@@ -1,3 +1,4 @@
+import { searchPits } from "./pitBreakage";
 import { test, expect } from "vitest";
 import {
   breakageFormOf, breakageMatch, buildBreakage, buildPit, emptyBreakageForm, emptyPitForm, formMatchValue, matchFromValue, matchKey,
@@ -95,4 +96,14 @@ test("pit and breakage parameters come from the kept fields only, so a report qu
     ["breakage_id", "component", "created_at", "event_code", "failure_type", "match_key", "mechanism", "notes", "reporter", "severity", "team_number", "team_uuid"]);
   const bare = { pitReportId: "p", eventCode: "E", teamNumber: 7, scout: "A", createdAt: "t" } as PitReport; // no photo fields at all
   expect(pitParams(bare, []).drivetrain).toBeNull();
+});
+
+test("searchPits keeps the reports whose team number has the typed digits in it", () => {
+  const pits = [{ teamNumber: 14380 }, { teamNumber: 11146 }, { teamNumber: 29550 }];
+  expect(searchPits(pits, "")).toEqual(pits);
+  expect(searchPits(pits, "14").map((p) => p.teamNumber)).toEqual([14380, 11146]);
+  expect(searchPits(pits, " 29550 ").map((p) => p.teamNumber)).toEqual([29550]);
+  expect(searchPits(pits, "team 295").map((p) => p.teamNumber)).toEqual([29550]);
+  expect(searchPits(pits, "999")).toEqual([]);
+  expect(searchPits(pits, "abc")).toEqual(pits);
 });

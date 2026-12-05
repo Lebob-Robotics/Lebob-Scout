@@ -33,16 +33,18 @@ export function chips(t: TeamProfile): Chip[] {
   return out;
 }
 
-const CAN: [keyof PitSummary, string][] = [
+const CAN: ["canHive" | "canFlower" | "canNectar" | "canFloorIntake" | "canFlowerIntake", string][] = [
   ["canHive", "HIVE"], ["canFlower", "FLOWER"], ["canNectar", "NECTAR"], ["canFloorIntake", "floor intake"],
   ["canFlowerIntake", "FLOWER intake"],
 ];
-const words = (v: string | undefined) => (v ? optionLabel(v) : null);
+const words = (v: string | null | undefined) => (v ? optionLabel(v) : null);
 const join = (parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" · ");
 
 // A pit report as lines for the team's profile: who and what it is, what it can and can't do, notes.
 // Blank fields are left out; a line with nothing in it is dropped.
-export function pitLines(p: PitSummary): string[] {
+// Takes a team profile's pit summary or a saved pit report (whose blanks are null).
+type PitWritten = { [K in "scout" | "archetype" | "drivetrain" | "notes"]?: string | null } & { [K in (typeof CAN)[number][0]]?: boolean | null };
+export function pitLines(p: PitSummary | PitWritten): string[] {
   const can = CAN.filter(([k]) => p[k] === true).map(([, l]) => l);
   const cannot = CAN.filter(([k]) => p[k] === false).map(([, l]) => l);
   return [

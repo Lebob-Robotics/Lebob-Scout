@@ -23,6 +23,7 @@ Before AUCMP:
 - **When the AUCMP schedule lands,** check the Teams tab shows times as Sydney time, and run the carry check (Working notes) to confirm every match has a forecast. AUCMP is already in `scout-functions/typescript-functions/src/teams/zones.ts`; any other new event needs adding there before it starts.
 
 During AUCMP:
+- **Built on 5 Dec for release on 6 Dec, not yet released** (branch `pit-photos-and-search`, one commit on top of 0.5.34). Strategy app: a Robot card at the top of the Team page's right column, above the heatmap, shows the team's pit photos big, one across the card at a time with Previous and Next (`RobotPhotoStrip` in `shared/components/PitPhotos.tsx`, `usePitPhotoIds`); the small photos under Pit are gone. Scout app Pit tab: tapping a saved pit report opens it to read (what was written, its photos) with an Edit this report button, where a tap used to start editing; and a Find a team number box filters the list (`searchPits` in `shared/pitBreakage.ts`). Tests, lint, type check and build pass; nobody has looked at either screen in a browser. To release: merge into `main`, tag the next version, build, deploy.
 - The Alliance tab's play-out starts from RankProjection's current RP and rank. They are right during qualifications only: the old model also counts playoff matches once those start.
 
 After AUCMP:

@@ -112,6 +112,13 @@ export const myPit = (pits: PitReport[], teamNumber: number | null, scout: strin
   teamNumber == null || !scout ? null
     : pits.find((p) => p.teamNumber === teamNumber && p.eventCode === eventCode && p.scout === scout && p.pitReportId !== notId) ?? null;
 
+// The saved pit reports whose team number has the typed digits in it, anywhere ("14" finds 14380 and 11146). Anything
+// typed that is not a digit is ignored; nothing typed keeps every report.
+export function searchPits<T extends { teamNumber: number }>(pits: T[], typed: string): T[] {
+  const digits = typed.replace(/[^0-9]/g, "");
+  return digits ? pits.filter((p) => String(p.teamNumber).includes(digits)) : pits;
+}
+
 // The match a breakage happened in, as the lists show it.
 export const breakageMatch = (key: string | null) => {
   const m = parseMatchKey(key);

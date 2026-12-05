@@ -99,3 +99,8 @@ test("breakageLine reads when, what, how bad and who", () => {
   })).toBe("Q4 · drive: wheel hub · loose disconnected · severity 3 · Bo");
   expect(breakageLine({ breakageId: "b", teamNumber: 7, reporter: "", createdAt: "" })).toBe("pit/practice");
 });
+
+test("pitLines reads a saved pit report, whose blanks are null", () => {
+  expect(pitLines({ scout: "Leo", archetype: null, drivetrain: "mecanum", notes: "3 tip auto", canHive: true, canFlower: null, canNectar: false, canFloorIntake: true, canFlowerIntake: null }))
+    .toEqual(["Leo · Mecanum", "Can: HIVE, floor intake", "Can't: NECTAR", "3 tip auto"]);
+});
