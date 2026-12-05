@@ -2,8 +2,8 @@
 // the roster agreed on 5 Dec 2026 (the "AUCMP scout roster" page), copied as it stood: nine scouts, four on at a time
 // in shifts, and in some matches one more scout doubling up on a robot. Q28 to Q63 were remade on 6 Dec for the five
 // scouts there that day (Aaron, Oliver, Ethan, Henry, Leo): Leo is away for Q28 to Q34, and from Q35 one scout rests
-// every three matches, in the order Aaron, Oliver, Ethan, Henry, Leo. In Q40, Q41, Q48 and Q51 the resting scout
-// doubles up on a top robot. `scouts` are numbers into `names`, in the order of
+// every three matches, in the order Aaron, Oliver, Ethan, Henry, Leo. From Q28 no robot is doubled up: each
+// is scouted once. `scouts` are numbers into `names`, in the order of
 // `robots` (red first, as scheduled); `double` is [robot, scout]. The grid looks a robot up by its team number, so a
 // schedule that lists the robots in another order still reads right.
 export type Roster = { names: string[]; matches: Record<number, { robots: number[]; scouts: number[]; double?: [number, number] }> };
@@ -51,18 +51,18 @@ export const ROSTERS: Record<string, Roster> = {
     37: { robots: [35750, 18439, 19450, 11143], scouts: [9, 4, 3, 1] },
     38: { robots: [36666, 18360, 15210, 11258], scouts: [10, 4, 3, 1] },
     39: { robots: [37063, 15144, 27262, 11506], scouts: [10, 4, 3, 1] },
-    40: { robots: [30070, 21657, 11146, 24736], scouts: [10, 4, 3, 1], double: [30070, 9] },
-    41: { robots: [26000, 23369, 30781, 19341], scouts: [10, 9, 3, 1], double: [26000, 4] },
+    40: { robots: [30070, 21657, 11146, 24736], scouts: [10, 4, 3, 1] },
+    41: { robots: [26000, 23369, 30781, 19341], scouts: [10, 9, 3, 1] },
     42: { robots: [10517, 30405, 29550, 37615], scouts: [10, 9, 3, 1] },
     43: { robots: [18360, 11148, 36605, 19450], scouts: [10, 9, 3, 1] },
     44: { robots: [18228, 23636, 15144, 12993], scouts: [10, 9, 4, 1] },
     45: { robots: [18439, 11506, 36450, 11147], scouts: [10, 9, 4, 1] },
     46: { robots: [11146, 19341, 29081, 23334], scouts: [10, 9, 4, 1] },
     47: { robots: [23369, 18359, 10517, 11143], scouts: [10, 9, 4, 3] },
-    48: { robots: [30070, 34174, 26000, 30405], scouts: [10, 9, 4, 3], double: [26000, 1] },
+    48: { robots: [30070, 34174, 26000, 30405], scouts: [10, 9, 4, 3] },
     49: { robots: [35755, 31784, 37617, 36666], scouts: [10, 9, 4, 3] },
     50: { robots: [35750, 14380, 36752, 27262], scouts: [9, 4, 3, 1] },
-    51: { robots: [37615, 37063, 30781, 21657], scouts: [9, 4, 3, 1], double: [37615, 10] },
+    51: { robots: [37615, 37063, 30781, 21657], scouts: [9, 4, 3, 1] },
     52: { robots: [11258, 29550, 24736, 15215], scouts: [9, 4, 3, 1] },
     53: { robots: [18363, 23334, 26000, 15210], scouts: [10, 4, 3, 1] },
     54: { robots: [12993, 11143, 30070, 11506], scouts: [10, 4, 3, 1] },
