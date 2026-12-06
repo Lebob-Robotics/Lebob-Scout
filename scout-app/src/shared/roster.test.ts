@@ -38,8 +38,8 @@ test("scoutRows keeps a scout's shifts and double-ups, and scoutLine counts them
   expect(scoutRows(roster, rows, "Choon Kai").map((r) => r.matchNumber).slice(0, 4)).toEqual([3, 7, 8, 9]);
   const leo = scoutRows(roster, rows, "Leo");
   expect(scoutLine(roster, rows, "Leo")).toBe(`Leo: ${leo.length} matches, ${leo.filter((r) => !r.played).length} still to play. Next: Q27.`);
-  expect(scoutNames(roster, rows)).toEqual(["Leo", "Eason", "Henry", "Ethan", "Chris", "Oliver", "Aaron"]);
-  expect(scoutNames(roster, rows.map((r) => ({ ...r, played: r.matchNumber <= 27 })))).toEqual(["Leo", "Henry", "Ethan", "Oliver", "Aaron"]);
+  expect(scoutNames(roster, rows)).toEqual(["Leo", "Eason", "Henry", "Ethan", "Aahaan", "Subesh", "Chris", "Oliver", "Aaron"]);
+  expect(scoutNames(roster, rows.map((r) => ({ ...r, played: r.matchNumber <= 27 })))).toEqual(["Leo", "Henry", "Ethan", "Aahaan", "Subesh", "Chris", "Oliver", "Aaron"]);
   expect(scoutNames(roster, rows.map((r) => ({ ...r, played: true })))).toHaveLength(10);
   expect(scoutRows(roster, rows, "Nobody")).toEqual([]);
 });
@@ -50,17 +50,22 @@ test("cellName says who the robot is assigned to", () => {
   expect(cellName(row as never, c, true, ["Henry", "Choon Kai"])).toBe("Q3, blue, 23636 Pymble Bees, no report, assigned to Henry and Choon Kai, scout this robot");
 });
 
-test("from Q28 only the five Sunday scouts are on: Leo from Q36, and after that everyone rests and nobody is on more than 8 matches running", () => {
-  const sunday = ["Aaron", "Oliver", "Ethan", "Henry", "Leo"];
+test("Q28 to Q51 are the five Sunday-morning scouts, Q52 on adds Subesh, Chris and Aahaan so those five rest, and nobody is on more than 8 matches running", () => {
+  const morning = ["Aaron", "Oliver", "Ethan", "Henry", "Leo"], fresh = ["Subesh", "Chris", "Aahaan"];
   const on = (n: number) => q(n).cells.flatMap((c) => assigned(roster, q(n), c.teamNumber));
-  for (let n = 28; n <= 63; n++) on(n).forEach((s) => expect(sunday).toContain(s));
+  for (let n = 28; n <= 51; n++) on(n).forEach((s) => expect(morning).toContain(s));
+  for (let n = 52; n <= 63; n++) on(n).forEach((s) => expect([...morning, ...fresh]).toContain(s));
   for (let n = 28; n <= 35; n++) expect(on(n)).not.toContain("Leo");
   for (let n = 28; n <= 63; n++) { expect(roster.matches[n].double).toBeUndefined(); expect(on(n)).toHaveLength(4); }
   expect(on(36)).toContain("Leo");
-  sunday.forEach((s) => {
-    let run = 0, longest = 0, rests = 0;
-    for (let n = 36; n <= 63; n++) { const here = roster.matches[n].scouts.map((x) => roster.names[x]).includes(s); run = here ? run + 1 : 0; rests += here ? 0 : 1; longest = Math.max(longest, run); }
+  const rests = (s: string) => { let r = 0; for (let n = 52; n <= 63; n++) r += on(n).includes(s) ? 0 : 1; return r; };
+  morning.forEach((s) => expect(rests(s)).toBeGreaterThanOrEqual(7));
+  ["Oliver", "Aaron"].forEach((s) => expect(rests(s)).toBe(10));
+  fresh.forEach((s) => expect(rests(s)).toBe(1));
+  for (let n = 52; n <= 58; n++) { expect(on(n)).not.toContain("Henry"); expect(on(n)).not.toContain("Leo"); }
+  [...morning, ...fresh].forEach((s) => {
+    let run = 0, longest = 0;
+    for (let n = 36; n <= 63; n++) { run = on(n).includes(s) ? run + 1 : 0; longest = Math.max(longest, run); }
     expect(longest).toBeLessThanOrEqual(8);
-    expect(rests).toBeGreaterThanOrEqual(4);
   });
 });

@@ -1,9 +1,12 @@
 // Which scout watches which robot in each qualification match, for events with a set roster. AUCMP's Q1 to Q27 are
 // the roster agreed on 5 Dec 2026 (the "AUCMP scout roster" page), copied as it stood: nine scouts, four on at a time
-// in shifts, and in some matches one more scout doubling up on a robot. Q28 to Q63 were remade on 6 Dec for the five
-// scouts there that day (Aaron, Oliver, Ethan, Henry, Leo): Leo is away for Q28 to Q35, and from Q36 one scout rests
-// every two matches, in the order Aaron, Oliver, Ethan, Henry, Leo, so nobody is on more than eight running. From Q28 no robot is doubled up: each
-// is scouted once. `scouts` are numbers into `names`, in the order of
+// in shifts, and in some matches one more scout doubling up on a robot. Q28 to Q51 were remade on 6 Dec for the five
+// scouts there that morning (Aaron, Oliver, Ethan, Henry, Leo): Leo is away for Q28 to Q35, and from Q36 one scout
+// rests every two matches, in the order Aaron, Oliver, Ethan, Henry, Leo. Q52 to Q63 were remade again once Subesh,
+// Chris and Aahaan arrived: those three carry most of it (eleven matches each, one off) so the five who scouted all
+// morning rest at least seven of the twelve, Oliver and Aaron are on for only two each, and Henry and Leo sit out
+// Q52 to Q58. Nobody is on more than eight
+// running. From Q28 no robot is doubled up: each is scouted once. `scouts` are numbers into `names`, in the order of
 // `robots` (red first, as scheduled); `double` is [robot, scout]. The grid looks a robot up by its team number, so a
 // schedule that lists the robots in another order still reads right.
 export type Roster = { names: string[]; matches: Record<number, { robots: number[]; scouts: number[]; double?: [number, number] }> };
@@ -63,18 +66,18 @@ export const ROSTERS: Record<string, Roster> = {
     49: { robots: [35755, 31784, 37617, 36666], scouts: [10, 4, 3, 1] },
     50: { robots: [35750, 14380, 36752, 27262], scouts: [10, 9, 3, 1] },
     51: { robots: [37615, 37063, 30781, 21657], scouts: [10, 9, 3, 1] },
-    52: { robots: [11258, 29550, 24736, 15215], scouts: [10, 9, 4, 1] },
-    53: { robots: [18363, 23334, 26000, 15210], scouts: [10, 9, 4, 1] },
-    54: { robots: [12993, 11143, 30070, 11506], scouts: [10, 9, 4, 3] },
-    55: { robots: [29081, 18360, 18228, 35750], scouts: [10, 9, 4, 3] },
-    56: { robots: [35755, 37615, 19341, 18439], scouts: [9, 4, 3, 1] },
-    57: { robots: [36450, 21657, 15144, 14380], scouts: [9, 4, 3, 1] },
-    58: { robots: [15210, 37617, 23636, 29550], scouts: [10, 4, 3, 1] },
-    59: { robots: [23369, 27262, 11146, 34174], scouts: [10, 4, 3, 1] },
-    60: { robots: [24736, 30405, 19450, 37063], scouts: [10, 9, 3, 1] },
-    61: { robots: [15215, 10517, 36752, 11148], scouts: [10, 9, 3, 1] },
-    62: { robots: [36605, 31784, 11258, 18359], scouts: [10, 9, 4, 1] },
-    63: { robots: [30781, 36666, 11147, 18363], scouts: [10, 9, 4, 1] },
+    52: { robots: [11258, 29550, 24736, 15215], scouts: [7, 8, 6, 4] },
+    53: { robots: [18363, 23334, 26000, 15210], scouts: [7, 8, 6, 4] },
+    54: { robots: [12993, 11143, 30070, 11506], scouts: [7, 8, 6, 4] },
+    55: { robots: [29081, 18360, 18228, 35750], scouts: [7, 8, 6, 4] },
+    56: { robots: [35755, 37615, 19341, 18439], scouts: [7, 8, 6, 9] },
+    57: { robots: [36450, 21657, 15144, 14380], scouts: [7, 8, 9, 10] },
+    58: { robots: [15210, 37617, 23636, 29550], scouts: [7, 8, 6, 10] },
+    59: { robots: [23369, 27262, 11146, 34174], scouts: [7, 6, 1, 3] },
+    60: { robots: [24736, 30405, 19450, 37063], scouts: [8, 6, 1, 3] },
+    61: { robots: [15215, 10517, 36752, 11148], scouts: [7, 8, 6, 1] },
+    62: { robots: [36605, 31784, 11258, 18359], scouts: [7, 8, 6, 1] },
+    63: { robots: [30781, 36666, 11147, 18363], scouts: [7, 8, 6, 1] },
     },
   },
 };
